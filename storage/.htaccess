@@ -1,0 +1,28 @@
+# Protect storage directory - deny direct access to uploaded files
+# All files in storage/ should be served via PHP script with authentication
+
+<FilesMatch "\.(jpg|jpeg|png|webp|pdf|gif)$">
+    Order Deny,Allow
+    Deny from all
+</FilesMatch>
+
+# Prevent directory listing
+Options -Indexes
+
+# Prevent execution of PHP files in storage
+<FilesMatch "\.php$">
+    Order Deny,Allow
+    Deny from all
+</FilesMatch>
+
+# Block access to hidden files
+<FilesMatch "^\.">
+    Order Deny,Allow
+    Deny from all
+</FilesMatch>
+
+# Block access to config and includes
+<FilesMatch "^(config|includes)\.">
+    Order Deny,Allow
+    Deny from all
+</FilesMatch>

@@ -1,0 +1,13 @@
+# Kredensial lokal - jangan di-commit (salin dari config.example.php)
+/config.php
+
+# Berkas unggahan pengguna
+/storage/designs/
+/storage/payment-proofs/
+/storage/payments/
+/storage/custom/
+
+# Sisa editor / backup
+*.backup
+*.log
+.DS_Store
