@@ -261,7 +261,7 @@ function productFormHtml(product) {
                     <option value="0" ${p.active === false ? "selected" : ""}>Nonaktif</option>
                 </select>
             </div>
-            <div class="modal__actions">
+            <div class="modal__actions" style="position: sticky; bottom: 0; background: #fff; padding-top: 12px;">
                 <button type="button" class="btn btn--outline" data-close-modal>Batal</button>
                 <button type="submit" class="btn btn--primary">Simpan Produk</button>
             </div>
