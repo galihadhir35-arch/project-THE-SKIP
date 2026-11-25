@@ -1447,25 +1447,33 @@ tr:last-child td { border-bottom: none; }
     max-height: 90vh;
 }
 #app-modal .modal-content.mv-modal {
-    display: flex;
-    flex-direction: column;
-    max-height: 90vh;
-    overflow: hidden;
+    display: flex !important;
+    flex-direction: column !important;
+    max-height: 85vh !important;
+    overflow: hidden !important;
 }
 #app-modal .modal-content.mv-modal #product-form {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    flex: 1;
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: 0 !important;
+    flex: 1 1 auto !important;
+    overflow: hidden !important;
+}
+#app-modal .modal-content.mv-modal .modal-body-scroll {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    padding: 24px !important;
+    overscroll-behavior: contain !important;
 }
 #app-modal .modal-content.mv-modal .modal__actions {
-    flex: 0 0 auto;
-    position: static;
-    display: flex;
-    gap: 12px;
-    padding: 16px 24px;
-    border-top: 1px solid rgba(0, 0, 0, 0.08);
-    background: #fff;
+    flex: 0 0 auto !important;
+    position: static !important;
+    display: flex !important;
+    gap: 12px !important;
+    padding: 16px 24px !important;
+    border-top: 1px solid rgba(0, 0, 0, 0.08) !important;
+    background: #fff !important;
 }
 #app-modal .modal-content.mv-modal .form-group {
     margin-bottom: 16px;
@@ -1476,13 +1484,7 @@ tr:last-child td { border-bottom: none; }
     display: block;
     width: 100%;
     box-sizing: border-box;
-}
-#app-modal .modal-body-scroll {
-    flex: 1 1 auto;
-    overflow-y: auto;
-    min-height: 0;
-    padding: 24px;
-    overscroll-behavior: contain;
+    margin-bottom: 8px;
 }
 
 /* ---------- Modal (Bootstrap Modal + gaya MerchVerse) ---------- */
