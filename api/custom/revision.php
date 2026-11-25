@@ -15,6 +15,7 @@ header('Content-Type: application/json; charset=utf-8');
 
 $newPath = null;
 try {
+    mv_require_method('POST');
     require_csrf_or_die();
     $user = require_login();
     $pdo = db();

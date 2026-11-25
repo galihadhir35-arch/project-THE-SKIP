@@ -11,6 +11,7 @@ require_once __DIR__ . '/../../includes/csrf.php';
 require_once __DIR__ . '/../../includes/api.php';
 
 try {
+    mv_require_method('GET');
     $user = require_login();
     $pdo = db();
 

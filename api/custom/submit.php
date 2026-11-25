@@ -14,6 +14,7 @@ require_once __DIR__ . '/../../includes/api.php';
 header('Content-Type: application/json; charset=utf-8');
 
 try {
+    mv_require_method('POST');
     require_csrf_or_die();
     $user = require_buyer();
     $pdo = db();

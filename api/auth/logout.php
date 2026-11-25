@@ -16,6 +16,7 @@ $isFormPost = strpos($contentType, 'application/x-www-form-urlencoded') !== fals
     || strpos($contentType, 'multipart/form-data') !== false;
 
 try {
+    mv_require_method('GET', 'POST');
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
         if ($isFormPost || ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
             header('Location: ' . base_url('index.php'));

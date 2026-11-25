@@ -13,6 +13,7 @@ require_once __DIR__ . '/../../config.php';
 header('Content-Type: application/json; charset=utf-8');
 
 try {
+    mv_require_method('GET');
     $user = auth_get_current_user();
 
     if (!$user) {

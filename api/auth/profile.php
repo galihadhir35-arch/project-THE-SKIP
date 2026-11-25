@@ -13,6 +13,7 @@ require_once __DIR__ . '/../../config.php';
 header('Content-Type: application/json; charset=utf-8');
 
 try {
+    mv_require_method('PUT');
     require_login();
     require_csrf_or_die();
 

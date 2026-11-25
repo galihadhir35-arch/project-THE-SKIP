@@ -20,6 +20,7 @@ require_once __DIR__ . '/../../includes/api.php';
 header('Content-Type: application/json; charset=utf-8');
 
 try {
+    mv_require_method('POST');
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
         mv_fail('Method not allowed', 405);
     }
