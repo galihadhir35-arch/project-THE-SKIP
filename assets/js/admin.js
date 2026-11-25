@@ -202,7 +202,7 @@ function productFormHtml(product) {
 
     return `
         <h2 class="modal__title">${isNew ? "Tambah Produk" : "Ubah Produk"}</h2>
-        <form id="product-form" data-product-id="${escapeHtml(p.id || '')}">
+        <form id="product-form" data-product-id="${escapeHtml(p.id || '')}" style="padding-bottom: 72px;">
             <div class="form-group">
                 <label for="pf-name">Nama produk</label>
                 <input id="pf-name" class="form-control" value="${escapeHtml(p.name)}" required>
