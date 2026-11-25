@@ -23,9 +23,9 @@ function assetUrl(path = '') {
 
 function imageUrl(path) {
     if (!path) return assetUrl('images/products/placeholder.svg');
-    if (/^(https?:|data:|\/)/.test(path)) return path;
-    if (path.startsWith('assets/')) return baseUrl(path);
-    return assetUrl(path);
+    if (/^(https?:|data:|\/)/.test(path)) return encodeURI(path);
+    if (path.startsWith('assets/')) return baseUrl(encodeURI(path));
+    return assetUrl(encodeURI(path));
 }
 
 function formatPrice(n) {
@@ -458,7 +458,7 @@ function productCard(product) {
         <div class="col-6 col-md-4 col-xl-3 d-flex">
         <article class="card product-card w-100" data-id="${escapeHtml(product.id)}"${isCustom ? ' data-product-type="custom_base"' : ''}>
             <a class="card__media" href="${baseUrl('shop/detail.php?id=' + encodeURIComponent(product.id))}" aria-label="Lihat ${escapeHtml(product.name)}">
-                <img src="${imageUrl(product.cover)}" alt="${escapeHtml(product.name)}" loading="lazy">
+                <img src="${imageUrl(product.cover)}" alt="${escapeHtml(product.name)}" loading="lazy" onerror="this.onerror=null;this.src='${assetUrl('images/products/placeholder.svg')}';">
                 <span class="${escapeHtml(tagClass)}">${escapeHtml(tag)}</span>
             </a>
             <div class="card__body">
@@ -673,7 +673,7 @@ async function initProductDetail() {
         const thumbs = imageList
             .map((img, i) => `
                 <button type="button" class="gallery__thumb ${i === 0 ? 'is-active' : ''}" data-src="${imageUrl(img)}" aria-label="Gambar ${i + 1}">
-                    <img src="${imageUrl(img)}" alt="${escapeHtml(product.name)} ${i + 1}">
+                    <img src="${imageUrl(img)}" alt="${escapeHtml(product.name)} ${i + 1}" onerror="this.onerror=null;this.src='${assetUrl('images/products/placeholder.svg')}';">
                 </button>`)
             .join('');
 
@@ -703,7 +703,7 @@ async function initProductDetail() {
                 <div class="col-12 col-lg-6">
                 <div class="gallery card">
                     <div class="gallery__main">
-                        <img id="gallery-main" src="${imageUrl(imageList[0])}" alt="${escapeHtml(product.name)}">
+                        <img id="gallery-main" src="${imageUrl(imageList[0])}" alt="${escapeHtml(product.name)}" onerror="this.onerror=null;this.src='${assetUrl('images/products/placeholder.svg')}';">
                     </div>
                     ${imageList.length > 1 ? `<div class="gallery__thumbs">${thumbs}</div>` : ''}
                 </div>
@@ -878,7 +878,7 @@ async function initCartPage() {
                     return `
                 <div class="cart-item card">
                     <a class="cart-item__media" href="${href}">
-                        <img src="${imageUrl(items[0]?.cover || 'images/products/placeholder.svg')}" alt="${escapeHtml(name)}">
+                        <img src="${imageUrl(items[0]?.cover || 'images/products/placeholder.svg')}" alt="${escapeHtml(name)}" onerror="this.onerror=null;this.src='${assetUrl('images/products/placeholder.svg')}';">
                     </a>
                     <div class="cart-item__info">
                         <a class="cart-item__title" href="${href}">${escapeHtml(name)}</a>
@@ -1161,7 +1161,7 @@ async function initOrdersPage() {
             const filtered = filter === 'all' ? orders : orders.filter(o => o.status === filter);
 
             if (!filtered.length) {
-                root.innerHTML = '';
+                root.replaceChildren();
                 if (emptyEl) emptyEl.hidden = false;
                 return;
             }
@@ -1324,8 +1324,7 @@ async function initOrderDetail() {
                         <h2 class="panel__title">Riwayat Status</h2>
                         <ol class="timeline">
                             ${history
-                                .slice()
-                                .reverse()
+                                .toReversed()
                                 .map(h => `<li><span class="timeline__dot"></span><div><strong>${escapeHtml(statusLabelText('order', h.new_status))}</strong><p>${escapeHtml(h.note || '')}</p><small class="muted">${formatDate(h.created_at)}</small></div></li>`)
                                 .join('')}
                         </ol>

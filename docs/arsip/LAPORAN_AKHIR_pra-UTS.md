@@ -1,3 +1,5 @@
+> ARSIP — kondisi proyek pada 2026-10-24 (fase prototype dengan localStorage). Untuk kondisi terbaru lihat FINAL_REPORT.md dan README.md.
+
 # LAPORAN AKHIR — MERCHVERSE: AUDIT, PERBAIKAN KERANJANG, ALUR CUSTOM T-SHIRT, DAN RESPONSIVITAS
 
 Tanggal: 2026-10-24

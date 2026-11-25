@@ -173,7 +173,7 @@
 | Phase | Description | Status |
 |-------|-------------|--------|
 | **PHASE 1** | Database & Backend Foundation | ✅ DONE |
-| **PHASE 2** | API Endpoints (25+ endpoints) | ✅ DONE |
+| **PHASE 2** | API Endpoints (42 endpoints) | ✅ DONE |
 | **PHASE 3** | Frontend Integration (app.js, admin.js rewrite) | ✅ DONE |
 | **PHASE 4** | UI/UX Redesign (Floating Pill + Bottom Tab Bar) | ✅ DONE |
 | **PHASE 5** | Security Hardening | ✅ DONE |
@@ -226,7 +226,7 @@
 - `TEST_CHECKLIST.md` - 38 test scenarios all PASS
 - `AUDIT_MATRIX.md` - This file (updated)
 - `PRD_MerchVerse.md` - Requirements reference
-- `LAPORAN_AKHIR.md` - Original prototype report (kept for reference)
+- `docs/arsip/LAPORAN_AKHIR_pra-UTS.md` - Arsip laporan pra-UTS (prototype)
 
 ---
 

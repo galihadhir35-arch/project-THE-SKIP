@@ -2,7 +2,7 @@
 
 Full-stack web application untuk toko merchandise resmi band **THE SKIP** dengan layanan **Custom Merch Studio**. Dibangun dengan PHP Native + MySQL/MariaDB (tanpa framework), Bootstrap 5, dan jQuery 3.7.1.
 
-> ⚠️ **Catatan akademik**: Proyek ini untuk keperluan pembelajaran/UTS. Pembayaran bersifat **simulasi** (bank transfer dummy), tidak ada transaksi uang sungguhan.
+> ⚠️ **Catatan akademik**: Pembayaran bersifat **simulasi** (bank transfer dummy), tidak ada transaksi uang sungguhan.
 
 ---
 
@@ -189,7 +189,7 @@ merchverse/
 │   └─ admin/                   # products, orders, custom-requests, payments, users, shipping (CRUD)
 ├─ database/
 │   ├─ schema.sql               # 11 tabel, FK, index, view, stored procedure
-│   └─ seed.sql                 # Data demo konsisten dengan data.js asli
+│   └─ seed.sql                 # Data demo (produk, user, order)
 ├─ assets/
 │   ├─ css/style.css            # Design system lengkap (tokens, components, responsive)
 │   ├─ js/
@@ -203,7 +203,7 @@ merchverse/
 ├─ PRD_MerchVerse.md            # Product Requirements Document
 ├─ AUDIT_MATRIX.md              # Gap analysis prototype vs full backend
 ├─ TEST_CHECKLIST.md            # 32 skenario pengujian
-├─ LAPORAN_AKHIR.md             # Laporan akhir proyek
+├─ docs/arsip/LAPORAN_AKHIR_pra-UTS.md  # Arsip laporan pra-UTS
 └─ README.md                    # File ini
 ```
 

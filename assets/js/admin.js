@@ -106,8 +106,7 @@ async function initAdminDashboard() {
         $('#stat-products') && ($('#stat-products').textContent = stats.products);
 
         const recent = orders
-            .slice()
-            .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+            .toSorted((a, b) => new Date(b.created_at) - new Date(a.created_at))
             .slice(0, 6);
 
         const recentBody = $('#admin-recent-orders');
@@ -122,7 +121,7 @@ async function initAdminDashboard() {
                             <td>${formatPrice(o.total)}</td>
                             <td>${statusBadge('payment', o.payment_status)}</td>
                             <td>${statusBadge('order', o.status)}</td>
-                            <td><a class="link" href="${baseUrl(`admin/orders.php?highlight=${encodeURIComponent(o.id)}`)}">Kelola</a></td>
+                            <td class="table-actions"><a class="link" href="${baseUrl(`admin/orders.php?highlight=${encodeURIComponent(o.id)}`)}">Kelola</a></td>
                         </tr>`
                     )
                     .join("")
@@ -182,7 +181,7 @@ function productFormHtml(product) {
         product_type: "official",
         price: 0,
         description: "",
-        cover: "images/products/tshirt-classic.svg",
+        cover: "images/products/tshirt-classic.jpg",
         active: true,
         featured: false,
         variants: [{ id: "", sku: "", size: "—", color: "—", price_adjustment: 0, stock: 0, active: true }],
@@ -294,7 +293,7 @@ function openProductModal(product) {
             product_type: $('#pf-type').value,
             price: Number($('#pf-price').value) || 0,
             featured: $('#pf-featured').value === "1",
-            cover: $('#pf-cover').value.trim() || "images/products/tshirt-classic.svg",
+            cover: $('#pf-cover').value.trim() || "images/products/tshirt-classic.jpg",
             description: $('#pf-description').value.trim(),
             active: $('#pf-active').value === "1",
             variants: []
@@ -371,7 +370,7 @@ async function initAdminProducts() {
                     .map(
                         (p) => `
                         <tr class="${p.active === false || p.active === 0 ? "row-muted" : ""}">
-                            <td><img class="table-thumb" src="${imageUrl(p.cover)}" alt="${escapeHtml(p.name)}"></td>
+                            <td><img class="table-thumb" src="${imageUrl(p.cover)}" alt="${escapeHtml(p.name)}" onerror="this.onerror=null;this.src='${baseUrl('assets/images/products/placeholder.svg')}';"></td>
                             <td><strong>${escapeHtml(p.name)}</strong><br><small class="muted">${escapeHtml(p.slug)}</small></td>
                             <td>${escapeHtml(p.category)}</td>
                             <td>${p.product_type === "custom_base" ? "Custom Base" : "Official"}</td>
@@ -522,7 +521,7 @@ async function initAdminOrders() {
                             <td>${statusBadge("payment", o.payment_status)}</td>
                             <td>${statusBadge("order", o.status)}</td>
                             <td>${escapeHtml(o.tracking_number || "—")}</td>
-                            <td><button type="button" class="btn btn--outline btn--sm" data-manage="${escapeHtml(o.id)}">Kelola</button></td>
+                            <td class="table-actions"><button type="button" class="btn btn--outline btn--sm" data-manage="${escapeHtml(o.id)}">Kelola</button></td>
                         </tr>`
                     )
                     .join("")
@@ -804,7 +803,7 @@ async function initAdminPayments() {
                         <td>${proof}</td>
                         <td>${formatDateShort(o.payment_submitted_at)}</td>
                         <td>${statusBadge("payment", o.payment_status)}</td>
-                        <td>${o.payment_rejection_note ? `<small class="text-critical">${escapeHtml(o.payment_rejection_note)}</small>` : actions}</td>
+                        <td class="table-actions">${o.payment_rejection_note ? `<small class="text-critical">${escapeHtml(o.payment_rejection_note)}</small>` : actions}</td>
                     </tr>`;
             };
 

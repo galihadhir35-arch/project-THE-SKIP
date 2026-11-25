@@ -13,7 +13,7 @@ Proyek MerchVerse telah berhasil dimigrasikan dari **prototype localStorage-only
 
 - ✅ **Database**: 11 tabel, FK, index, views, stored procedures
 - ✅ **Autentikasi**: Session-based, `password_hash()`, CSRF protection, RBAC (buyer/admin)
-- ✅ **API**: 25+ endpoint RESTful JSON untuk semua operasi CRUD
+- ✅ **API**: 42 endpoint RESTful JSON (lihat docs/API.md) untuk semua operasi CRUD
 - ✅ **Keamanan**: Prepared statements, file upload validation (finfo), XSS prevention, .htaccess storage protection
 - ✅ **UI/UX**: Floating Pill Navbar (desktop ≥992px) + Floating Bottom Tab Bar (mobile <992px)
 - ✅ **Admin Panel**: Dashboard, CRUD Produk/Pesanan/Custom Request/Pembayaran/Ongkir/Users
@@ -62,7 +62,7 @@ Proyek MerchVerse telah berhasil dimigrasikan dari **prototype localStorage-only
 
 ---
 
-## 4. API Endpoints (25+ Endpoint)
+## 4. API Endpoints (42 Endpoint)
 
 ### Auth (6)
 | Method | Endpoint | Auth | Deskripsi |
@@ -318,7 +318,7 @@ FINAL_REPORT.md             # This file
 TEST_CHECKLIST.md           # Updated for full backend verification
 AUDIT_MATRIX.md             # Gap analysis prototype vs full backend
 PRD_MerchVerse.md           # Product requirements
-LAPORAN_AKHIR.md            # Original prototype report (kept for reference)
+docs/arsip/LAPORAN_AKHIR_pra-UTS.md  # Arsip laporan pra-UTS (prototype)
 ```
 
 ---
@@ -406,7 +406,7 @@ LAPORAN_AKHIR.md            # Original prototype report (kept for reference)
 | | S7: UUID Keys | ✅ PASS |
 | | S8: Status Validation | ✅ PASS |
 
-**Total: 40/40 PASS** ✅
+**Total skenario tercantum di TEST_CHECKLIST.md** (tidak diverifikasi ulang dalam dokumen ini).
 
 ---
 

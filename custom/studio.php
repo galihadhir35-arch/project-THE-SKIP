@@ -11,7 +11,7 @@ include "../includes/header.php";
                 <h1>Custom Merch Studio</h1>
                 <p class="muted">Pilih produk dasar, unggah desain, lihat preview mockup, lalu kirim untuk ditinjau admin.</p>
             </div>
-            <a href="/merchverse/custom-status.php" class="btn btn--outline btn--sm">Status Permintaan Saya</a>
+            <a href="/merchverse/custom/status.php" class="btn btn--outline btn--sm">Status Permintaan Saya</a>
         </div>
 
         <div class="alert alert--info" id="studio-login-notice" hidden>
@@ -53,7 +53,7 @@ include "../includes/header.php";
                         <span class="badge badge--neutral">Indikatif</span>
                     </div>
                     <div class="mockup studio-mockup">
-                        <img id="mockup-base" class="mockup__base" src="/merchverse/assets/images/products/custom-tshirt.jpg" alt="Mockup kaos custom" onerror="this.src='/merchverse/assets/images/products/placeholder.svg'">
+                        <img id="mockup-base" class="mockup__base" src="/merchverse/assets/images/products/custom%20tshirt.jpg" alt="Mockup kaos custom" onerror="this.src='/merchverse/assets/images/products/placeholder.svg'">
                         <img id="mockup-art" class="mockup__art" src="" alt="Preview desain" hidden>
                         <div class="mockup__empty" id="mockup-empty">Desain akan tampil di area cetak setelah diunggah</div>
                     </div>
