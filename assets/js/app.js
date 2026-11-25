@@ -77,7 +77,7 @@ const Api = {
         }
 
         return new Promise((resolve, reject) => {
-            $.ajax({
+            jQuery.ajax({
                 url,
                 method,
                 data,
@@ -126,7 +126,7 @@ const Api = {
         formData.append('csrf_token', csrfToken);
 
         return new Promise((resolve) => {
-            $.ajax({
+            jQuery.ajax({
                 url,
                 method: 'POST',
                 data: formData,
