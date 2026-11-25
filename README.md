@@ -282,33 +282,7 @@ ERD dan kamus data: [docs/ERD.md](docs/ERD.md)
 
 ## 11. API Endpoints (Ringkas)
 
-| Method | Endpoint | Deskripsi |
-|--------|----------|-----------|
-| POST | `/api/auth/login.php` | Login (return user data + session) |
-| POST | `/api/auth/register.php` | Registrasi buyer |
-| POST | `/api/auth/logout.php` | Logout |
-| GET | `/api/auth/me.php` | Current user info |
-| GET | `/api/products.php` | Search, filter, paginasi produk |
-| GET | `/api/products.php?id=` | Detail produk + varian + gambar |
-| POST | `/api/cart/add.php` | Tambah item ke keranjang (validasi stok) |
-| POST | `/api/cart/update.php` | Update qty item |
-| GET | `/api/cart/get.php` | Ambil keranjang + ongkir |
-| POST | `/api/custom/estimate.php` | Estimasi harga custom (server-side) |
-| POST | `/api/custom/upload-design.php` | Upload file desain |
-| POST | `/api/custom/submit.php` | Submit custom request |
-| GET | `/api/custom/list.php` | Daftar custom request user |
-| POST | `/api/checkout/create-order.php` | Buat pesanan (transaksi + lock stok) |
-| POST | `/api/payments/submit-proof.php` | Upload bukti bayar |
-| GET | `/api/orders/list.php` | Riwayat pesanan user |
-| GET | `/api/orders/detail.php?id=` | Detail pesanan + timeline |
-| GET/POST/PUT/DELETE | `/api/admin/products.php` | CRUD produk |
-| GET/PUT | `/api/admin/orders.php` | List/detail + update status |
-| GET/PUT | `/api/admin/payments.php` | List + verifikasi/tolak bayar |
-| GET/PUT | `/api/admin/custom-requests.php` | List + review custom |
-| GET/POST | `/api/admin/users.php` | CRUD users |
-| GET/POST/PUT/DELETE | `/api/admin/shipping.php` | CRUD ongkir |
-
-*Semua endpoint mutasi (POST/PUT/DELETE) memerlukan CSRF token.*
+Dokumentasi lengkap endpoint API dan contoh request/response ada di [docs/API.md](docs/API.md).
 
 ---
 
