@@ -202,7 +202,8 @@ function productFormHtml(product) {
 
     return `
         <h2 class="modal__title">${isNew ? "Tambah Produk" : "Ubah Produk"}</h2>
-        <form id="product-form" data-product-id="${escapeHtml(p.id || '')}" style="padding-bottom: 72px;">
+        <form id="product-form" data-product-id="${escapeHtml(p.id || '')}">
+            <div class="modal-body-scroll">
             <div class="form-group">
                 <label for="pf-name">Nama produk</label>
                 <input id="pf-name" class="form-control" value="${escapeHtml(p.name)}" required>
@@ -261,7 +262,8 @@ function productFormHtml(product) {
                     <option value="0" ${p.active === false ? "selected" : ""}>Nonaktif</option>
                 </select>
             </div>
-            <div class="modal__actions" style="display: flex; justify-content: flex-end; gap: 8px; position: sticky; bottom: 0; background: #fff; padding: 12px 0;">
+            </div>
+            <div class="modal__actions">
                 <button type="button" class="btn btn--outline" data-close-modal>Batal</button>
                 <button type="submit" class="btn btn--primary">Simpan Produk</button>
             </div>

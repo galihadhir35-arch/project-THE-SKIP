@@ -1442,6 +1442,49 @@ tr:last-child td { border-bottom: none; }
 .toast--error { background: var(--color-error); }
 .toast--success { background: var(--color-dark); }
 
+/* ---------- Modal produk admin (flex, scroll body) ---------- */
+#app-modal .modal-dialog {
+    max-height: 90vh;
+}
+#app-modal .modal-content.mv-modal {
+    display: flex;
+    flex-direction: column;
+    max-height: 90vh;
+    overflow: hidden;
+}
+#app-modal .modal-content.mv-modal #product-form {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    flex: 1;
+}
+#app-modal .modal-content.mv-modal .modal__actions {
+    flex: 0 0 auto;
+    position: static;
+    display: flex;
+    gap: 12px;
+    padding: 16px 24px;
+    border-top: 1px solid rgba(0, 0, 0, 0.08);
+    background: #fff;
+}
+#app-modal .modal-content.mv-modal .form-group {
+    margin-bottom: 16px;
+}
+#app-modal .modal-content.mv-modal textarea#pf-description {
+    min-height: 120px;
+    resize: vertical;
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+}
+#app-modal .modal-body-scroll {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    min-height: 0;
+    padding: 24px;
+    overscroll-behavior: contain;
+}
+
 /* ---------- Modal (Bootstrap Modal + gaya MerchVerse) ---------- */
 #app-modal .modal-dialog { max-width: 560px; }
 .mv-modal {
