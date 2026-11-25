@@ -61,41 +61,46 @@ function formatDateShort(iso) {
 
 /* ---------- API Helper ---------- */
 const Api = {
-    async request(endpoint, options = {}) {
+    request(endpoint, options = {}) {
         const url = apiUrl(endpoint);
-        const config = {
-            headers: {
-                'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]')?.content || ''
-            },
-            credentials: 'same-origin',
-            ...options
-        };
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+        const method = (options.method || 'GET').toUpperCase();
+        const isFormData = options.body instanceof FormData;
+        let data = options.body;
+        let contentType = false;
+        let processData = true;
 
-        if (config.body instanceof FormData) {
-            // biarkan browser mengisi Content-Type + boundary
-        } else if (config.body && typeof config.body === 'object') {
-            config.headers['Content-Type'] = 'application/json';
-            config.body = JSON.stringify(config.body);
+        if (!isFormData && data && typeof data === 'object') {
+            data = JSON.stringify(data);
+            contentType = 'application/json';
+            processData = false;
         }
 
-        try {
-            const response = await fetch(url, config);
-            let data;
-            try {
-                data = await response.json();
-            } catch (parseErr) {
-                throw new Error(`Respons server tidak valid (HTTP ${response.status})`);
-            }
-
-            if (!response.ok) {
-                throw new Error(data.message || `HTTP ${response.status}`);
-            }
-
-            return data;
-        } catch (error) {
-            if (!/Belum login|Silakan login/.test(error.message)) console.error(`API Error (${endpoint}):`, error);
-            throw error;
-        }
+        return new Promise((resolve, reject) => {
+            $.ajax({
+                url,
+                method,
+                data,
+                contentType,
+                processData,
+                headers: { 'X-CSRF-Token': csrfToken },
+                xhrFields: { withCredentials: true },
+                dataType: 'json',
+                success: (data) => resolve(data),
+                error: (xhr) => {
+                    let message;
+                    if (xhr.responseJSON && xhr.responseJSON.message) {
+                        message = xhr.responseJSON.message;
+                    } else if (xhr.status) {
+                        message = `Respons server tidak valid (HTTP ${xhr.status})`;
+                    } else {
+                        message = 'Respons server tidak valid';
+                    }
+                    if (!/Belum login|Silakan login/.test(message)) console.error(`API Error (${endpoint}):`, xhr);
+                    reject(new Error(message));
+                }
+            });
+        });
     },
 
     get(endpoint) {
@@ -120,12 +125,23 @@ const Api = {
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
         formData.append('csrf_token', csrfToken);
 
-        return fetch(url, {
-            method: 'POST',
-            body: formData,
-            credentials: 'same-origin',
-            headers: { 'X-CSRF-Token': csrfToken }
-        }).then(res => res.json().catch(() => ({ success: false, message: `Respons server tidak valid (HTTP ${res.status})` })));
+        return new Promise((resolve) => {
+            $.ajax({
+                url,
+                method: 'POST',
+                data: formData,
+                contentType: false,
+                processData: false,
+                headers: { 'X-CSRF-Token': csrfToken },
+                xhrFields: { withCredentials: true },
+                dataType: 'json',
+                success: (data) => resolve(data),
+                error: (xhr) => {
+                    const status = xhr.status || 0;
+                    resolve({ success: false, message: `Respons server tidak valid (HTTP ${status})` });
+                }
+            });
+        });
     }
 };
 

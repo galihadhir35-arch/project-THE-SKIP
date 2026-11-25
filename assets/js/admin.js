@@ -542,11 +542,7 @@ async function initAdminOrders() {
         const orderId = btn.dataset.manage;
 
         // Fetch full order details
-        fetch(apiUrl(`admin/orders.php?id=${encodeURIComponent(orderId)}`), {
-            headers: { 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]')?.content || '' },
-            credentials: 'same-origin'
-        })
-        .then(res => res.json())
+        Api.get(`admin/orders.php?id=${encodeURIComponent(orderId)}`)
         .then(response => {
             if (response.success && response.data) {
                 openModal(orderManageModal({ ...response.data.order, payment_status: (response.data.payments || [])[0]?.status }));
@@ -711,11 +707,7 @@ async function initAdminCustomRequests() {
         if (!btn) return;
         const requestId = btn.dataset.review;
 
-        fetch(apiUrl(`admin/custom-requests.php?id=${encodeURIComponent(requestId)}`), {
-            headers: { 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]')?.content || '' },
-            credentials: 'same-origin'
-        })
-        .then(res => res.json())
+        Api.get(`admin/custom-requests.php?id=${encodeURIComponent(requestId)}`)
         .then(response => {
             if (response.success && response.data) {
                 openModal(customReviewModal(response.data));
@@ -846,11 +838,7 @@ async function initAdminPayments() {
     // Event delegation for payment actions
     jQuery(document).on('click', '[data-proof]', function (e) {
         const orderId = $(this).data('proof');
-        fetch(apiUrl(`admin/orders.php?id=${encodeURIComponent(orderId)}`), {
-            headers: { 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]')?.content || '' },
-            credentials: 'same-origin'
-        })
-        .then(res => res.json())
+        Api.get(`admin/orders.php?id=${encodeURIComponent(orderId)}`)
         .then(response => {
             if (response.success && response.data && response.data.order && (response.data.payments || [])[0]?.proof_file_path) {
                 const pay = response.data.payments[0];
