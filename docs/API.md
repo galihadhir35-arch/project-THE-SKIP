@@ -198,10 +198,10 @@ Base URL: `http://localhost:8000/api/` (atau sesuai base path aplikasi). Semua r
 
 ## 5. Temuan
 
-- Format error tidak selalu konsisten: beberapa endpoint memakai `mv_fail` (dengan `errors` opsional), `api_abort`, atau echo JSON langsung.
-- Sebagian endpoint GET (mis. `orders/list.php`, `custom/list.php`) tidak membatasi method HTTP (tidak memanggil `mv_require_method`), sehingga bisa diakses dengan method lain.
+- (Sudah diperbaiki 2026-11-25) Format error diseragamkan: semua error memakai `mv_fail`/`api_abort` dengan struktur `{"success":false,"message":...}`.
+- (Sudah diperbaiki 2026-11-25) Setiap endpoint kini memanggil `mv_require_method(...)` dan mengembalikan 405 dengan header `Allow`.
 - `payments/proof.php` dan `custom/file.php` mengembalikan gambar (bukan JSON) pada sukses, tetapi JSON pada error.
-- `orders/detail.php` memakai `require_buyer()` (admin juga boleh), sedangkan `orders/list.php` memakai `require_login()` (admin bisa melihat order miliknya sendiri? sebenarnya user_id dari session).
+- `orders/detail.php` memakai `require_buyer()` (admin juga boleh), sedangkan `orders/list.php` memakai `require_login()`.
 - Beberapa endpoint yang mengubah data memanggil `require_csrf_or_die()`, namun `orders/complete.php` dan `custom/action.php` memerlukan login tetapi aksesnya tidak dibatasi buyer/admin secara eksplisit di awal (hanya `require_login`).
 
 Contoh respons ditulis dari kode (belum dijalankan sungguhan) untuk beberapa endpoint.
