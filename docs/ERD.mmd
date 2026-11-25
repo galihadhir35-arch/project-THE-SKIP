@@ -1,0 +1,167 @@
+erDiagram
+    users ||--o{ products : ""
+    users ||--o{ shipping_rates : "memperbarui"
+    users ||--o{ custom_requests : "mengajukan"
+    users ||--o{ custom_requests : "meninjau"
+    users ||--o{ orders : "membuat"
+    users ||--o{ payments : "memverifikasi"
+    users ||--o{ order_status_history : "mengubah"
+
+    categories ||--o{ products : "memiliki"
+
+    products ||--o{ product_images : "memiliki"
+    products ||--o{ product_variants : "memiliki"
+    products ||--o{ custom_requests : "menjadi basis"
+    products ||--o{ order_items : "dirujuk"
+
+    product_variants ||--o{ order_items : "dirujuk"
+
+    shipping_rates ||--o{ orders : "digunakan"
+
+    custom_requests ||--o{ orders : "dikonversi"
+
+    orders ||--o{ order_items : "berisi"
+    orders ||--o{ payments : "memiliki"
+    orders ||--o{ order_status_history : "memiliki"
+
+    users {
+        VARCHAR(36) id PK
+        VARCHAR(100) name
+        VARCHAR(190) email UK
+        VARCHAR(255) password_hash
+        ENUM role
+        TINYINT(1) is_active
+        TIMESTAMP created_at
+        TIMESTAMP updated_at
+    }
+    categories {
+        VARCHAR(36) id PK
+        VARCHAR(100) name
+        VARCHAR(120) slug UK
+        TINYINT(1) is_active
+        TIMESTAMP created_at
+    }
+    products {
+        VARCHAR(36) id PK
+        VARCHAR(36) category_id FK
+        VARCHAR(200) name
+        VARCHAR(220) slug UK
+        TEXT description
+        ENUM product_type
+        INT_UNSIGNED base_price
+        VARCHAR(500) cover_image
+        TINYINT(1) is_active
+        TINYINT(1) featured
+        TINYINT(1) in_stock
+        TIMESTAMP created_at
+        TIMESTAMP updated_at
+    }
+    product_images {
+        VARCHAR(36) id PK
+        VARCHAR(36) product_id FK
+        VARCHAR(500) file_path
+        VARCHAR(255) alt_text
+        INT_UNSIGNED sort_order
+        TIMESTAMP created_at
+    }
+    product_variants {
+        VARCHAR(36) id PK
+        VARCHAR(36) product_id FK
+        VARCHAR(100) sku UK
+        VARCHAR(50) size
+        VARCHAR(50) color
+        INT price_adjustment
+        INT_UNSIGNED stock_qty
+        TINYINT(1) is_active
+        TIMESTAMP created_at
+        TIMESTAMP updated_at
+    }
+    shipping_rates {
+        VARCHAR(36) id PK
+        VARCHAR(100) area
+        VARCHAR(100) service_name
+        INT_UNSIGNED fee
+        TINYINT(1) is_active
+        VARCHAR(36) updated_by FK
+        TIMESTAMP created_at
+        TIMESTAMP updated_at
+    }
+    custom_requests {
+        VARCHAR(36) id PK
+        VARCHAR(50) code UK
+        VARCHAR(36) user_id FK
+        VARCHAR(36) product_id FK
+        VARCHAR(50) size
+        VARCHAR(50) color
+        INT_UNSIGNED quantity
+        VARCHAR(500) design_file_path
+        VARCHAR(255) design_file_name
+        TEXT design_notes
+        ENUM status
+        INT_UNSIGNED quoted_unit_price
+        TEXT admin_note
+        VARCHAR(36) reviewed_by FK
+        TIMESTAMP reviewed_at
+        TIMESTAMP created_at
+        TIMESTAMP updated_at
+    }
+    orders {
+        VARCHAR(36) id PK
+        VARCHAR(50) order_code UK
+        VARCHAR(36) user_id FK
+        ENUM order_type
+        VARCHAR(36) custom_request_id FK
+        ENUM status
+        INT_UNSIGNED subtotal
+        VARCHAR(36) shipping_rate_id FK
+        INT_UNSIGNED shipping_fee
+        INT_UNSIGNED total
+        VARCHAR(100) recipient_name
+        VARCHAR(20) recipient_phone
+        TEXT recipient_address
+        VARCHAR(100) recipient_city
+        VARCHAR(10) recipient_postal
+        VARCHAR(100) courier_name
+        VARCHAR(100) tracking_number
+        TIMESTAMP created_at
+        TIMESTAMP updated_at
+        TIMESTAMP paid_at
+        TIMESTAMP shipped_at
+    }
+    order_items {
+        VARCHAR(36) id PK
+        VARCHAR(36) order_id FK
+        VARCHAR(36) product_id FK
+        VARCHAR(36) variant_id FK
+        VARCHAR(200) product_name_snapshot
+        VARCHAR(100) sku_snapshot
+        VARCHAR(50) size_snapshot
+        VARCHAR(50) color_snapshot
+        INT_UNSIGNED unit_price
+        INT_UNSIGNED quantity
+        INT_UNSIGNED line_total
+    }
+    payments {
+        VARCHAR(36) id PK
+        VARCHAR(36) order_id FK
+        VARCHAR(50) method
+        INT_UNSIGNED amount
+        ENUM status
+        VARCHAR(500) proof_file_path
+        VARCHAR(255) proof_file_name
+        TIMESTAMP submitted_at
+        VARCHAR(36) verified_by FK
+        TIMESTAMP verified_at
+        TEXT rejection_note
+        TIMESTAMP created_at
+        TIMESTAMP updated_at
+    }
+    order_status_history {
+        VARCHAR(36) id PK
+        VARCHAR(36) order_id FK
+        VARCHAR(50) old_status
+        VARCHAR(50) new_status
+        VARCHAR(36) changed_by FK
+        TEXT note
+        TIMESTAMP created_at
+    }

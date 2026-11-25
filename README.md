@@ -259,6 +259,8 @@ merchverse/
 
 ## 10. Database Schema (Ringkas)
 
+ERD dan kamus data: [docs/ERD.md](docs/ERD.md)
+
 | Tabel | Deskripsi |
 |-------|-----------|
 | `users` | Pengguna (buyer/admin), password_hash, is_active |
