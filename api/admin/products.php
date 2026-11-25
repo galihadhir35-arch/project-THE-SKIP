@@ -19,7 +19,6 @@ try {
     $method = $_SERVER['REQUEST_METHOD'];
 
     if ($method === 'GET') {
-        // List products or get single
         $productId = $_GET['id'] ?? null;
 
         if ($productId) {
@@ -36,15 +35,23 @@ try {
                 mv_fail('Produk tidak ditemukan', 404);
             }
 
-            // Get variants
             $stmt = $pdo->prepare("SELECT * FROM product_variants WHERE product_id = ? ORDER BY size, color");
             $stmt->execute([$productId]);
             $variants = $stmt->fetchAll();
 
-            // Get images
             $stmt = $pdo->prepare("SELECT * FROM product_images WHERE product_id = ? ORDER BY sort_order");
             $stmt->execute([$productId]);
             $images = $stmt->fetchAll();
+
+            // Field datar yang dipakai formulir admin
+            $product['category'] = $product['category_slug'];
+            $product['price'] = (int)$product['base_price'];
+            $product['cover'] = $product['cover_image'];
+            $product['active'] = ((int)$product['is_active'] === 1);
+            foreach ($variants as &$v) {
+                $v['stock'] = (int)$v['stock_qty'];
+            }
+            unset($v);
 
             echo json_encode(['success' => true, 'data' => ['product' => $product, 'variants' => $variants, 'images' => $images]]);
             exit;
@@ -97,6 +104,15 @@ try {
         $stmt->execute($params);
         $products = $stmt->fetchAll();
 
+        // Field alias yang dipakai render() tabel admin
+        foreach ($products as &$p) {
+            $p['cover'] = $p['cover_image'];
+            $p['category'] = $p['category_slug'];
+            $p['price'] = (int)$p['base_price'];
+            $p['active'] = ((int)$p['is_active'] === 1);
+        }
+        unset($p);
+
         echo json_encode([
             'success' => true,
             'data' => $products,
@@ -105,116 +121,311 @@ try {
         exit;
     }
 
+    // Helper slugify
+    $slugify = static function (string $name): string {
+        $s = strtolower(trim($name));
+        $s = preg_replace('/[^a-z0-9]+/', '-', $s);
+        $s = trim($s, '-');
+        return $s === '' ? 'produk' : $s;
+    };
+
+    $ensureUniqueSlug = static function (string $base, ?string $excludeId = null) use ($pdo): string {
+        $slug = $base;
+        $i = 2;
+        while (true) {
+            $stmt = $pdo->prepare("SELECT id FROM products WHERE slug = ?" . ($excludeId ? " AND id != ?" : ""));
+            $params = $excludeId ? [$slug, $excludeId] : [$slug];
+            $stmt->execute($params);
+            if (!$stmt->fetch()) {
+                return $slug;
+            }
+            $slug = $base . '-' . $i;
+            $i++;
+        }
+    };
+
     if ($method === 'POST') {
-        // Create product
         require_csrf_or_die();
-        $input = json_decode(file_get_contents('php://input'), true);
-        if (!$input) $input = $_POST;
+        $input = mv_input();
 
         $name = trim($input['name'] ?? '');
-        $slug = trim($input['slug'] ?? '');
-        $categoryId = $input['category_id'] ?? '';
+        $categorySlug = trim($input['category'] ?? $input['category_id'] ?? '');
         $productType = $input['product_type'] ?? 'official';
-        $basePrice = (int)($input['base_price'] ?? 0);
+        $price = (int)($input['price'] ?? $input['base_price'] ?? 0);
         $description = trim($input['description'] ?? '');
-        $coverImage = trim($input['cover_image'] ?? '');
-        $featured = isset($input['featured']) ? 1 : 0;
-        $inStock = isset($input['in_stock']) ? 1 : 0;
+        $cover = trim($input['cover'] ?? $input['cover_image'] ?? '');
+        $featured = filter_var($input['featured'] ?? false, FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
+        $active = array_key_exists('active', $input) ? (filter_var($input['active'], FILTER_VALIDATE_BOOLEAN) ? 1 : 0) : 1;
+        $isInStock = array_key_exists('in_stock', $input) ? (filter_var($input['in_stock'], FILTER_VALIDATE_BOOLEAN) ? 1 : 0) : 1;
+        $variants = $input['variants'] ?? [];
 
-        if (!$name || !$slug || !$categoryId || $basePrice <= 0) {
-            mv_fail('Nama, slug, kategori, dan harga wajib diisi', 400);
+        if ($name === '' || mb_strlen($name) > 200) {
+            mv_fail('Nama produk wajib diisi (maks 200 karakter)', 400);
         }
-
-        if (!in_array($productType, ['official', 'custom_base'])) {
+        if (!in_array($productType, ['official', 'custom_base'], true)) {
             mv_fail('Tipe produk tidak valid', 400);
         }
-
-        // Check slug uniqueness
-        $stmt = $pdo->prepare("SELECT id FROM products WHERE slug = ?");
-        $stmt->execute([$slug]);
-        if ($stmt->fetch()) {
-            mv_fail('Slug sudah digunakan', 409);
+        if ($price <= 0) {
+            mv_fail('Harga dasar harus lebih dari 0', 400);
+        }
+        if (!is_array($variants) || count($variants) === 0) {
+            mv_fail('Minimal satu varian diperlukan', 400);
         }
 
-        $productId = 'p_' . bin2hex(random_bytes(16));
-        $stmt = $pdo->prepare("
-            INSERT INTO products (id, name, slug, category_id, product_type, base_price, description, cover_image, featured, in_stock, is_active, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NOW())
-        ");
-        $stmt->execute([$productId, $name, $slug, $categoryId, $productType, $basePrice, $description, $coverImage, $featured, $inStock]);
+        // resolve category
+        $stmt = $pdo->prepare("SELECT id FROM categories WHERE slug = ? OR id = ?");
+        $stmt->execute([$categorySlug, $categorySlug]);
+        $cat = $stmt->fetch();
+        if (!$cat) {
+            mv_fail('Kategori tidak valid', 400);
+        }
+        $categoryId = $cat['id'];
 
-        echo json_encode(['success' => true, 'message' => 'Produk berhasil dibuat', 'data' => ['id' => $productId]]);
-        exit;
+        // validate variants
+        foreach ($variants as $v) {
+            $sku = trim($v['sku'] ?? '');
+            $size = trim($v['size'] ?? '');
+            $color = trim($v['color'] ?? '');
+            $stock = (int)($v['stock'] ?? $v['stock_qty'] ?? 0);
+            $adj = (int)($v['price_adjustment'] ?? 0);
+            if ($size === '' || $color === '') {
+                mv_fail('Ukuran dan warna varian wajib diisi', 400);
+            }
+            if ($stock < 0) {
+                mv_fail('Stok tidak boleh negatif', 400);
+            }
+        }
+
+        // check sku uniqueness
+        $skus = [];
+        foreach ($variants as $v) {
+            $sku = trim($v['sku'] ?? '');
+            if ($sku === '') {
+                $base = $slugify($name);
+                $size = trim($v['size'] ?? '');
+                $color = trim($v['color'] ?? '');
+                $sku = $base . '-' . strtolower(preg_replace('/[^a-z0-9]+/', '', $size . $color));
+            }
+            if (in_array($sku, $skus, true)) {
+                mv_fail('SKU varian duplikat: ' . $sku, 409);
+            }
+            $skus[] = $sku;
+            $stmt = $pdo->prepare("SELECT id FROM product_variants WHERE sku = ?");
+            $stmt->execute([$sku]);
+            if ($stmt->fetch()) {
+                mv_fail('SKU sudah digunakan: ' . $sku, 409);
+            }
+        }
+
+        $slug = $ensureUniqueSlug($slugify($name));
+
+        $pdo->beginTransaction();
+        try {
+            $productId = 'p_' . bin2hex(random_bytes(16));
+            $stmt = $pdo->prepare("
+                INSERT INTO products (id, name, slug, category_id, product_type, base_price, description, cover_image, featured, in_stock, is_active, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+            ");
+            $stmt->execute([$productId, $name, $slug, $categoryId, $productType, $price, $description, $cover ?: null, $featured, $isInStock, $active]);
+
+            foreach ($variants as $v) {
+                $sku = trim($v['sku'] ?? '');
+                if ($sku === '') {
+                    $base = $slug;
+                    $size = trim($v['size'] ?? '');
+                    $color = trim($v['color'] ?? '');
+                    $sku = $base . '-' . strtolower(preg_replace('/[^a-z0-9]+/', '', $size . $color));
+                }
+                $size = trim($v['size'] ?? '');
+                $color = trim($v['color'] ?? '');
+                $stock = (int)($v['stock'] ?? $v['stock_qty'] ?? 0);
+                $adj = (int)($v['price_adjustment'] ?? 0);
+                $variantId = trim($v['id'] ?? '') ?: ('v_' . bin2hex(random_bytes(16)));
+                $stmt = $pdo->prepare("
+                    INSERT INTO product_variants (id, product_id, sku, size, color, price_adjustment, stock_qty, is_active, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 1, NOW())
+                ");
+                $stmt->execute([$variantId, $productId, $sku, $size, $color, $adj, $stock]);
+            }
+
+            $pdo->commit();
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+
+        mv_json(['success' => true, 'message' => 'Produk berhasil dibuat', 'data' => ['id' => $productId, 'slug' => $slug]], 201);
     }
 
     if ($method === 'PUT') {
-        // Update product
         require_csrf_or_die();
-        $input = json_decode(file_get_contents('php://input'), true);
-        if (!$input) $input = $_POST;
+        $input = mv_input();
 
         $productId = $input['id'] ?? ($_GET['id'] ?? '');
         if (!$productId) {
             mv_fail('Product ID wajib diisi', 400);
         }
 
-        $name = trim($input['name'] ?? '');
-        $slug = trim($input['slug'] ?? '');
-        $categoryId = $input['category_id'] ?? '';
-        $productType = $input['product_type'] ?? 'official';
-        $basePrice = (int)($input['base_price'] ?? 0);
-        $description = trim($input['description'] ?? '');
-        $coverImage = trim($input['cover_image'] ?? '');
-        $featured = isset($input['featured']) ? 1 : 0;
-        $inStock = isset($input['in_stock']) ? 1 : 0;
-        $isActive = isset($input['is_active']) ? 1 : 0;
-
-        if (!$name || !$slug || !$categoryId || $basePrice <= 0) {
-            mv_fail('Nama, slug, kategori, dan harga wajib diisi', 400);
+        $stmt = $pdo->prepare("SELECT id, slug, name, category_id, product_type, base_price, description, cover_image, featured, is_active, in_stock FROM products WHERE id = ?");
+        $stmt->execute([$productId]);
+        $existing = $stmt->fetch();
+        if (!$existing) {
+            mv_fail('Produk tidak ditemukan', 404);
         }
 
-        // Check slug uniqueness (excluding self)
-        $stmt = $pdo->prepare("SELECT id FROM products WHERE slug = ? AND id != ?");
-        $stmt->execute([$slug, $productId]);
-        if ($stmt->fetch()) {
-            mv_fail('Slug sudah digunakan', 409);
+        // Toggle-only support: if only 'active' (or is_active) provided, update status only
+        $onlyToggle = array_key_exists('active', $input) && count($input) <= 2 && !array_key_exists('name', $input) && !array_key_exists('base_price', $input) && !array_key_exists('price', $input);
+        if ($onlyToggle) {
+            $active = filter_var($input['active'], FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
+            $pdo->prepare("UPDATE products SET is_active = ?, updated_at = NOW() WHERE id = ?")->execute([$active, $productId]);
+            mv_json(['success' => true, 'message' => 'Status produk diperbarui']);
         }
 
-        $stmt = $pdo->prepare("
-            UPDATE products
-            SET name = ?, slug = ?, category_id = ?, product_type = ?, base_price = ?,
-                description = ?, cover_image = ?, featured = ?, in_stock = ?, is_active = ?, updated_at = NOW()
-            WHERE id = ?
-        ");
-        $stmt->execute([$name, $slug, $categoryId, $productType, $basePrice, $description, $coverImage, $featured, $inStock, $isActive, $productId]);
+        $name = array_key_exists('name', $input) ? trim($input['name']) : $existing['name'];
+        $categorySlug = array_key_exists('category', $input) ? trim($input['category']) : (array_key_exists('category_id', $input) ? trim($input['category_id']) : null);
+        $productType = $input['product_type'] ?? $existing['product_type'];
+        $price = (int)($input['price'] ?? $input['base_price'] ?? $existing['base_price']);
+        $description = array_key_exists('description', $input) ? trim($input['description']) : $existing['description'];
+        $cover = array_key_exists('cover', $input) ? trim($input['cover']) : (array_key_exists('cover_image', $input) ? trim($input['cover_image']) : $existing['cover_image']);
+        $featured = array_key_exists('featured', $input) ? (filter_var($input['featured'], FILTER_VALIDATE_BOOLEAN) ? 1 : 0) : (int)$existing['featured'];
+        $active = array_key_exists('active', $input) ? (filter_var($input['active'], FILTER_VALIDATE_BOOLEAN) ? 1 : 0) : (int)$existing['is_active'];
+        $isInStock = array_key_exists('in_stock', $input) ? (filter_var($input['in_stock'], FILTER_VALIDATE_BOOLEAN) ? 1 : 0) : (int)$existing['in_stock'];
+        $slug = array_key_exists('slug', $input) ? trim($input['slug']) : $existing['slug'];
+        $variants = array_key_exists('variants', $input) ? $input['variants'] : null;
 
-        echo json_encode(['success' => true, 'message' => 'Produk berhasil diperbarui']);
-        exit;
+        if ($name === '' || mb_strlen($name) > 200) {
+            mv_fail('Nama produk wajib diisi (maks 200 karakter)', 400);
+        }
+        if (!in_array($productType, ['official', 'custom_base'], true)) {
+            mv_fail('Tipe produk tidak valid', 400);
+        }
+        if ($price <= 0) {
+            mv_fail('Harga dasar harus lebih dari 0', 400);
+        }
+
+        if ($categorySlug !== null && $categorySlug !== '') {
+            $stmt = $pdo->prepare("SELECT id FROM categories WHERE slug = ? OR id = ?");
+            $stmt->execute([$categorySlug, $categorySlug]);
+            $cat = $stmt->fetch();
+            if (!$cat) {
+                mv_fail('Kategori tidak valid', 400);
+            }
+            $categoryId = $cat['id'];
+        } else {
+            $categoryId = $existing['category_id'];
+        }
+
+        if ($slug !== $existing['slug']) {
+            $slug = $ensureUniqueSlug($slugify($slug), $productId);
+        }
+
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare("
+                UPDATE products
+                SET name = ?, slug = ?, category_id = ?, product_type = ?, base_price = ?,
+                    description = ?, cover_image = ?, featured = ?, in_stock = ?, is_active = ?, updated_at = NOW()
+                WHERE id = ?
+            ");
+            $stmt->execute([$name, $slug, $categoryId, $productType, $price, $description, $cover ?: null, $featured, $isInStock, $active, $productId]);
+
+            if (is_array($variants)) {
+                // deactivate variants not in list
+                $keepIds = [];
+                foreach ($variants as $v) {
+                    $vid = trim($v['id'] ?? '');
+                    if ($vid !== '') $keepIds[] = $vid;
+                }
+                if ($keepIds) {
+                    $placeholders = implode(',', array_fill(0, count($keepIds), '?'));
+                    $stmt = $pdo->prepare("UPDATE product_variants SET is_active = 0 WHERE product_id = ? AND id NOT IN ($placeholders)");
+                    $stmt->execute(array_merge([$productId], $keepIds));
+                } else {
+                    $pdo->prepare("UPDATE product_variants SET is_active = 0 WHERE product_id = ?")->execute([$productId]);
+                }
+
+                foreach ($variants as $v) {
+                    $vid = trim($v['id'] ?? '');
+                    $sku = trim($v['sku'] ?? '');
+                    $size = trim($v['size'] ?? '');
+                    $color = trim($v['color'] ?? '');
+                    $stock = (int)($v['stock'] ?? $v['stock_qty'] ?? 0);
+                    $adj = (int)($v['price_adjustment'] ?? 0);
+
+                    if ($size === '' || $color === '') {
+                        throw new RuntimeException('Ukuran dan warna varian wajib diisi');
+                    }
+                    if ($stock < 0) {
+                        throw new RuntimeException('Stok tidak boleh negatif');
+                    }
+                    if ($sku === '') {
+                        $sku = $slug . '-' . strtolower(preg_replace('/[^a-z0-9]+/', '', $size . $color));
+                    }
+
+                    if ($vid !== '') {
+                        // update existing
+                        $stmt = $pdo->prepare("SELECT id FROM product_variants WHERE sku = ? AND id != ?");
+                        $stmt->execute([$sku, $vid]);
+                        if ($stmt->fetch()) {
+                            throw new RuntimeException('SKU sudah digunakan: ' . $sku);
+                        }
+                        $stmt = $pdo->prepare("
+                            UPDATE product_variants
+                            SET sku = ?, size = ?, color = ?, price_adjustment = ?, stock_qty = ?, is_active = 1, updated_at = NOW()
+                            WHERE id = ? AND product_id = ?
+                        ");
+                        $stmt->execute([$sku, $size, $color, $adj, $stock, $vid, $productId]);
+                    } else {
+                        $stmt = $pdo->prepare("SELECT id FROM product_variants WHERE sku = ?");
+                        $stmt->execute([$sku]);
+                        if ($stmt->fetch()) {
+                            throw new RuntimeException('SKU sudah digunakan: ' . $sku);
+                        }
+                        $newId = 'v_' . bin2hex(random_bytes(16));
+                        $stmt = $pdo->prepare("
+                            INSERT INTO product_variants (id, product_id, sku, size, color, price_adjustment, stock_qty, is_active, created_at)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, 1, NOW())
+                        ");
+                        $stmt->execute([$newId, $productId, $sku, $size, $color, $adj, $stock]);
+                    }
+                }
+            }
+
+            $pdo->commit();
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            mv_fail($e->getMessage(), 400);
+        }
+
+        mv_json(['success' => true, 'message' => 'Produk berhasil diperbarui']);
     }
 
     if ($method === 'DELETE') {
-        // Delete product
         require_csrf_or_die();
-        $input = json_decode(file_get_contents('php://input'), true);
-        if (!$input) $input = $_POST;
-
+        $input = mv_input();
         $productId = $input['id'] ?? ($_GET['id'] ?? '');
         if (!$productId) {
             mv_fail('Product ID wajib diisi', 400);
         }
 
-        // Check if product has orders
         $stmt = $pdo->prepare("SELECT COUNT(*) FROM order_items WHERE product_id = ?");
         $stmt->execute([$productId]);
         if ((int)$stmt->fetchColumn() > 0) {
             mv_fail('Tidak dapat menghapus produk yang sudah memiliki order. Nonaktifkan saja.', 400);
         }
 
-        $stmt = $pdo->prepare("DELETE FROM products WHERE id = ?");
-        $stmt->execute([$productId]);
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare("DELETE FROM product_variants WHERE product_id = ?")->execute([$productId]);
+            $pdo->prepare("DELETE FROM product_images WHERE product_id = ?")->execute([$productId]);
+            $pdo->prepare("DELETE FROM products WHERE id = ?")->execute([$productId]);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
 
-        echo json_encode(['success' => true, 'message' => 'Produk berhasil dihapus']);
-        exit;
+        mv_json(['success' => true, 'message' => 'Produk berhasil dihapus']);
     }
 
     mv_fail('Method not allowed', 405);

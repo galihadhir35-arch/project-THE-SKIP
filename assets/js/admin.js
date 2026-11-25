@@ -320,6 +320,8 @@ function openProductModal(product) {
             return;
         }
 
+        const submitBtn = form.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = true;
         try {
             let response;
             const productId = form.dataset.productId;
@@ -336,6 +338,7 @@ function openProductModal(product) {
             toast("Produk tersimpan.");
             setTimeout(() => location.reload(), 400);
         } catch (err) {
+            if (submitBtn) submitBtn.disabled = false;
             toast(err.message || 'Gagal menyimpan produk.', 'error');
         }
     });
@@ -400,7 +403,9 @@ async function initAdminProducts() {
             try {
                 const response = await Api.get(`admin/products.php?id=${encodeURIComponent(editBtn.dataset.edit)}`);
                 if (response.success && response.data) {
-                    openProductModal(response.data);
+                    const payload = response.data.product || response.data;
+                    if (response.data.variants) payload.variants = response.data.variants;
+                    openProductModal(payload);
                 }
             } catch (err) {
                 toast('Gagal memuat produk', 'error');
@@ -415,7 +420,7 @@ async function initAdminProducts() {
                 const response = await Api.get(`admin/products.php?id=${encodeURIComponent(productId)}`);
                 if (!response.success || !response.data) return;
 
-                const product = response.data;
+                const product = response.data.product || response.data;
                 const newActive = !product.active && product.active !== 0;
 
                 if (!confirm(`${newActive ? "Aktifkan" : "Nonaktifkan"} produk "${product.name}"?`)) return;
