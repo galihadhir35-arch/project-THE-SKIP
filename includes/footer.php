@@ -74,10 +74,10 @@ $isAdmin = $user && $user['role'] === 'admin';
     <!-- Scripts -->
     <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha384-1H217gwSVyLSIfaLxHbE7dRb3v4mYCKbpQvzx0cegeju1MVsGrX5xXxAvs/HgeFs" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="/merchverse/assets/js/icons.js"></script>
-    <script src="/merchverse/assets/js/app.js"></script>
+    <script src="/merchverse/assets/js/icons.js?v=<?= filemtime(__DIR__ . '/../assets/js/icons.js') ?>"></script>
+    <script src="/merchverse/assets/js/app.js?v=<?= filemtime(__DIR__ . '/../assets/js/app.js') ?>"></script>
     <?php if (!empty($isAdminPage)): ?>
-    <script src="/merchverse/assets/js/admin.js"></script>
+    <script src="/merchverse/assets/js/admin.js?v=<?= filemtime(__DIR__ . '/../assets/js/admin.js') ?>"></script>
     <?php endif; ?>
 </body>
 </html>
