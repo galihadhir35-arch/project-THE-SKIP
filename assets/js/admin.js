@@ -306,15 +306,15 @@ function openProductModal(product) {
             variants: []
         };
 
-        $$('#product-form [data-variant-field]').forEach((input) => {
-            const id = input.dataset.variantId;
-            const field = input.dataset.variantField;
-            let variant = productData.variants.find(v => v.id === id);
-            if (!variant) {
-                variant = { id: id || crypto.randomUUID() };
-                productData.variants.push(variant);
-            }
-            variant[field] = field === "stock" || field === "price_adjustment" ? Number(input.value) || 0 : input.value.trim();
+        $$('#product-form tbody tr').forEach((row) => {
+            const inputs = row.querySelectorAll('[data-variant-field]');
+            if (!inputs.length) return;
+            const variant = { id: inputs[0].dataset.variantId || "" };
+            inputs.forEach((input) => {
+                const field = input.dataset.variantField;
+                variant[field] = field === "stock" || field === "price_adjustment" ? Number(input.value) || 0 : input.value.trim();
+            });
+            productData.variants.push(variant);
         });
 
         if (!productData.variants.length) {
