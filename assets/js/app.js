@@ -138,7 +138,10 @@ const Api = {
                 success: (data) => resolve(data),
                 error: (xhr) => {
                     const status = xhr.status || 0;
-                    resolve({ success: false, message: `Respons server tidak valid (HTTP ${status})` });
+                    const message = xhr.responseJSON && xhr.responseJSON.message
+                        ? xhr.responseJSON.message
+                        : `Respons server tidak valid (HTTP ${status})`;
+                    resolve({ success: false, message });
                 }
             });
         });
