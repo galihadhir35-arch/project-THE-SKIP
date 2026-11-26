@@ -53,17 +53,17 @@ Base URL: `http://localhost:8000/api/` (atau sesuai base path aplikasi). Semua r
 | 30 | POST | /api/admin/products.php | Buat produk | Admin | Ya |
 | 31 | PUT | /api/admin/products.php | Update produk | Admin | Ya |
 | 32 | DELETE | /api/admin/products.php | Hapus produk | Admin | Ya |
-| 39 | POST | /api/admin/upload-product-image.php | Unggah foto produk | Admin | Ya |
 | 33 | GET | /api/admin/custom-requests.php | List/detail custom request | Admin | - |
 | 34 | PUT | /api/admin/custom-requests.php | Update status custom | Admin | Ya |
 | 35 | GET | /api/admin/orders.php | List/detail order | Admin | - |
 | 36 | PUT | /api/admin/orders.php | Update status order | Admin | Ya |
 | 37 | GET | /api/admin/payments.php | List/detail pembayaran | Admin | - |
 | 38 | PUT | /api/admin/payments.php | Verifikasi/tolak pembayaran | Admin | Ya |
-| 39 | GET | /api/admin/shipping.php | List tarif ongkir | Admin | - |
-| 40 | POST | /api/admin/shipping.php | Buat tarif ongkir | Admin | Ya |
-| 41 | PUT | /api/admin/shipping.php | Update tarif ongkir | Admin | Ya |
-| 42 | DELETE | /api/admin/shipping.php | Hapus tarif ongkir | Admin | Ya |
+| 39 | POST | /api/admin/upload-product-image.php | Unggah foto produk | Admin | Ya |
+| 40 | GET | /api/admin/shipping.php | List tarif ongkir | Admin | - |
+| 41 | POST | /api/admin/shipping.php | Buat tarif ongkir | Admin | Ya |
+| 42 | PUT | /api/admin/shipping.php | Update tarif ongkir | Admin | Ya |
+| 43 | DELETE | /api/admin/shipping.php | Hapus tarif ongkir | Admin | Ya |
 
 ## 3. Detail Endpoint (ringkas)
 
