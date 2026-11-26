@@ -88,15 +88,17 @@ const Api = {
                 dataType: 'json',
                 success: (data) => resolve(data),
                 error: (xhr) => {
-                    let message;
-                    if (xhr.responseJSON && xhr.responseJSON.message) {
-                        message = xhr.responseJSON.message;
-                    } else if (xhr.status) {
-                        message = `Respons server tidak valid (HTTP ${xhr.status})`;
-                    } else {
-                        message = 'Respons server tidak valid';
+                    const status = xhr.status || 0;
+                    let payload = xhr.responseJSON;
+                    if (!payload && xhr.responseText) {
+                        try { payload = JSON.parse(xhr.responseText); } catch (_) { payload = null; }
                     }
-                    if (!/Belum login|Silakan login/.test(message)) console.error(`API Error (${endpoint}):`, xhr);
+                    if (payload && typeof payload === 'object' && typeof payload.message === 'string') {
+                        resolve({ ...payload, success: false });
+                        return;
+                    }
+                    const message = `Server mengembalikan respons tidak valid (HTTP ${status})`;
+                    console.error(`API Error (${endpoint}):`, xhr);
                     reject(new Error(message));
                 }
             });
@@ -138,9 +140,13 @@ const Api = {
                 success: (data) => resolve(data),
                 error: (xhr) => {
                     const status = xhr.status || 0;
-                    const message = xhr.responseJSON && xhr.responseJSON.message
-                        ? xhr.responseJSON.message
-                        : `Respons server tidak valid (HTTP ${status})`;
+                    let payload = xhr.responseJSON;
+                    if (!payload && xhr.responseText) {
+                        try { payload = JSON.parse(xhr.responseText); } catch (_) { payload = null; }
+                    }
+                    const message = payload && typeof payload.message === 'string'
+                        ? payload.message
+                        : `Server mengembalikan respons tidak valid (HTTP ${status})`;
                     resolve({ success: false, message });
                 }
             });

@@ -912,7 +912,7 @@ textarea,
   border: 1px solid transparent;
 }
 .alert--success { background: #eaf7ed; border-color: var(--color-success); color: #1d6a34; }
-.alert--error { background: #fdecea; border-color: var(--color-error); color: var(--color-error); }
+.alert--error, .alert-danger { background: #fdecea; border-color: var(--color-error); color: var(--color-error); }
 .alert--info { background: var(--color-primary-soft); border-color: var(--color-primary); color: var(--color-dark); }
 
 /* ---------- Table ---------- */
@@ -1472,6 +1472,17 @@ tr:last-child td { border-bottom: none; }
   padding: 16px 0 0;
   border-top: 1px solid var(--color-border);
   background: var(--color-surface);
+}
+#app-modal .modal-content.mv-modal #product-form #pf-error {
+  flex: 0 0 auto;
+  margin: 12px 0 0;
+  padding: 10px 12px;
+}
+#app-modal .modal-content.mv-modal #product-form .btn:disabled {
+  opacity: .65;
+  color: #FFFFFF;
+  background: var(--color-primary);
+  border-color: var(--color-primary);
 }
 #app-modal .modal-content.mv-modal #product-form textarea#pf-description {
   min-height: 120px;

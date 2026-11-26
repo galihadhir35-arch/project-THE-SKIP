@@ -268,6 +268,7 @@ function productFormHtml(product) {
                 </select>
             </div>
             </div>
+            <div id="pf-error" class="alert alert-danger" role="alert" hidden></div>
             <div class="modal__actions">
                 <button type="button" class="btn btn--outline" data-close-modal>Batal</button>
                 <button type="submit" class="btn btn--primary">Simpan Produk</button>
@@ -292,21 +293,46 @@ function openProductModal(product) {
         tbody.appendChild(tr);
     });
 
+    const errorBox = $('#pf-error');
+    const submitBtn = form.querySelector('button[type="submit"]');
+    const saveLabel = submitBtn ? submitBtn.textContent : '';
+
+    function clearProductError() {
+        if (errorBox) {
+            errorBox.textContent = '';
+            errorBox.hidden = true;
+        }
+        $$('#product-form .is-invalid').forEach((el) => el.classList.remove('is-invalid'));
+    }
+
+    function showProductError(message, field) {
+        if (errorBox) {
+            errorBox.textContent = message;
+            errorBox.hidden = false;
+        }
+        $$('#product-form .is-invalid').forEach((el) => el.classList.remove('is-invalid'));
+        if (field) {
+            field.classList.add('is-invalid');
+            if (typeof field.focus === 'function') field.focus();
+            if (typeof field.scrollIntoView === 'function') {
+                field.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }
+        toast(message, 'error');
+    }
+
     bind(form, 'submit', async (e) => {
         e.preventDefault();
-        const productData = {
-            name: $('#pf-name').value.trim(),
-            category: $('#pf-category').value,
-            product_type: $('#pf-type').value,
-            price: Number($('#pf-price').value) || 0,
-            featured: $('#pf-featured').value === "1",
-            cover: $('#pf-cover').value.trim() || "images/products/tshirt-classic.jpg",
-            description: $('#pf-description').value.trim(),
-            active: $('#pf-active').value === "1",
-            variants: []
-        };
+        clearProductError();
 
-        $$('#product-form tbody tr').forEach((row) => {
+        const nameInput = $('#pf-name');
+        const priceInput = $('#pf-price');
+        const name = nameInput.value.trim();
+        const price = Number(priceInput.value);
+
+        const rows = $$('#product-form tbody tr');
+        const variants = [];
+        rows.forEach((row) => {
             const inputs = row.querySelectorAll('[data-variant-field]');
             if (!inputs.length) return;
             const variant = { id: inputs[0].dataset.variantId || "" };
@@ -314,21 +340,55 @@ function openProductModal(product) {
                 const field = input.dataset.variantField;
                 variant[field] = field === "stock" || field === "price_adjustment" ? Number(input.value) || 0 : input.value.trim();
             });
-            productData.variants.push(variant);
+            variants.push(variant);
         });
 
-        if (!productData.variants.length) {
-            toast("Minimal satu varian diperlukan.", "error");
+        if (!name) {
+            showProductError('Nama produk wajib diisi.', nameInput);
             return;
         }
-
-        if (!productData.name) {
-            toast("Nama produk wajib diisi.", "error");
+        if (!(price > 0)) {
+            showProductError('Harga dasar harus lebih dari 0.', priceInput);
             return;
         }
+        if (!variants.length) {
+            showProductError('Minimal satu varian diperlukan.', $('#add-variant-btn'));
+            return;
+        }
+        for (let i = 0; i < variants.length; i++) {
+            const v = variants[i];
+            const row = rows[i];
+            if (!v.size) {
+                showProductError(`Ukuran varian baris ${i + 1} wajib diisi.`, row.querySelector('[data-variant-field="size"]'));
+                return;
+            }
+            if (!v.color) {
+                showProductError(`Warna varian baris ${i + 1} wajib diisi.`, row.querySelector('[data-variant-field="color"]'));
+                return;
+            }
+            if (v.stock < 0) {
+                showProductError(`Stok varian baris ${i + 1} tidak boleh negatif.`, row.querySelector('[data-variant-field="stock"]'));
+                return;
+            }
+        }
 
-        const submitBtn = form.querySelector('button[type="submit"]');
-        if (submitBtn) submitBtn.disabled = true;
+        const productData = {
+            name,
+            category: $('#pf-category').value,
+            product_type: $('#pf-type').value,
+            price,
+            featured: $('#pf-featured').value === "1",
+            cover: $('#pf-cover').value.trim() || "images/products/tshirt-classic.jpg",
+            description: $('#pf-description').value.trim(),
+            active: $('#pf-active').value === "1",
+            variants
+        };
+
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Menyimpan…';
+        }
+
         try {
             let response;
             const productId = form.dataset.productId;
@@ -339,9 +399,13 @@ function openProductModal(product) {
                 const uploadData = new FormData();
                 uploadData.append('cover_image', coverFile);
                 const uploadRes = await Api.postForm('admin/upload-product-image.php', uploadData);
-                if (!uploadRes.success) throw new Error(uploadRes.message || 'Gagal mengunggah gambar produk.');
-                productData.cover = uploadRes.data.path;
-                $('#pf-cover').value = productData.cover;
+                if (!uploadRes || uploadRes.success === false) {
+                    throw new Error((uploadRes && uploadRes.message) || 'Gagal mengunggah gambar produk.');
+                }
+                const coverPath = uploadRes.data && uploadRes.data.path;
+                if (!coverPath) throw new Error('Server upload tidak mengembalikan path gambar.');
+                productData.cover = coverPath;
+                $('#pf-cover').value = coverPath;
             }
 
             if (productId) {
@@ -350,14 +414,20 @@ function openProductModal(product) {
                 response = await Api.post('admin/products.php', productData);
             }
 
-            if (!response.success) throw new Error(response.message);
+            if (!response || response.success === false) {
+                throw new Error((response && response.message) || 'Gagal menyimpan produk.');
+            }
 
             closeModal();
             toast("Produk tersimpan.");
             setTimeout(() => location.reload(), 400);
         } catch (err) {
-            if (submitBtn) submitBtn.disabled = false;
-            toast(err.message || 'Gagal menyimpan produk.', 'error');
+            showProductError(err.message || 'Gagal menyimpan produk.');
+        } finally {
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = saveLabel;
+            }
         }
     });
 }
