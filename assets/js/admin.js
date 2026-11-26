@@ -242,6 +242,11 @@ function productFormHtml(product) {
                 <p class="form-hint">Contoh: images/products/tshirt-classic.svg</p>
             </div>
             <div class="form-group">
+                <label for="pf-cover-file">Unggah foto produk</label>
+                <input id="pf-cover-file" type="file" accept="image/jpeg,image/png,image/webp" class="form-control">
+                <p class="form-hint">Opsional. JPG/PNG/WebP maks 5 MB. Jika dipilih, path gambar di atas akan diganti otomatis.</p>
+            </div>
+            <div class="form-group">
                 <label for="pf-description">Deskripsi</label>
                 <textarea id="pf-description" class="form-control" rows="3">${escapeHtml(p.description)}</textarea>
             </div>
@@ -327,6 +332,17 @@ function openProductModal(product) {
         try {
             let response;
             const productId = form.dataset.productId;
+            const coverInput = $('#pf-cover-file');
+            const coverFile = coverInput && coverInput.files ? coverInput.files[0] : null;
+
+            if (coverFile) {
+                const uploadData = new FormData();
+                uploadData.append('cover_image', coverFile);
+                const uploadRes = await Api.postForm('admin/upload-product-image.php', uploadData);
+                if (!uploadRes.success) throw new Error(uploadRes.message || 'Gagal mengunggah gambar produk.');
+                productData.cover = uploadRes.data.path;
+                $('#pf-cover').value = productData.cover;
+            }
 
             if (productId) {
                 response = await Api.put(`admin/products.php?id=${encodeURIComponent(productId)}`, productData);

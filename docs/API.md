@@ -53,6 +53,7 @@ Base URL: `http://localhost:8000/api/` (atau sesuai base path aplikasi). Semua r
 | 30 | POST | /api/admin/products.php | Buat produk | Admin | Ya |
 | 31 | PUT | /api/admin/products.php | Update produk | Admin | Ya |
 | 32 | DELETE | /api/admin/products.php | Hapus produk | Admin | Ya |
+| 39 | POST | /api/admin/upload-product-image.php | Unggah foto produk | Admin | Ya |
 | 33 | GET | /api/admin/custom-requests.php | List/detail custom request | Admin | - |
 | 34 | PUT | /api/admin/custom-requests.php | Update status custom | Admin | Ya |
 | 35 | GET | /api/admin/orders.php | List/detail order | Admin | - |
@@ -172,6 +173,11 @@ Base URL: `http://localhost:8000/api/` (atau sesuai base path aplikasi). Semua r
 - POST: buat produk.
 - PUT: update produk.
 - DELETE: hapus produk (gagal jika sudah ada order).
+
+#### /api/admin/upload-product-image.php
+- POST (multipart `cover_image`, CSRF): JPG/PNG/WebP maks 5 MB, disimpan ke `assets/images/products/`.
+- Respons sukses: `{"success":true,"message":"Gambar produk berhasil diunggah","data":{"path":"images/products/<nama>"}}`.
+- Nilai `data.path` dipakai sebagai `cover`/`cover_image` pada POST/PUT `/api/admin/products.php`.
 
 #### /api/admin/custom-requests.php
 - GET: list/detail.
