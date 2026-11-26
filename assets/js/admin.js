@@ -202,7 +202,7 @@ function productFormHtml(product) {
 
     return `
         <h2 class="modal__title">${isNew ? "Tambah Produk" : "Ubah Produk"}</h2>
-        <form id="product-form" data-product-id="${escapeHtml(p.id || '')}">
+        <form id="product-form" data-product-id="${escapeHtml(p.id || '')}" novalidate>
             <div class="modal-body-scroll">
             <div class="form-group">
                 <label for="pf-name">Nama produk</label>
