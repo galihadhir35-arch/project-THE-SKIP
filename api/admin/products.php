@@ -61,7 +61,7 @@ try {
         $page = max(1, (int)($_GET['page'] ?? 1));
         $limit = min(50, max(1, (int)($_GET['limit'] ?? 20)));
         $offset = ($page - 1) * $limit;
-        $search = trim($_GET['q'] ?? '');
+        $search = mv_query_string('q');
         $category = $_GET['category'] ?? 'all';
         $type = $_GET['type'] ?? 'all';
 
@@ -165,8 +165,11 @@ try {
         if (!in_array($productType, ['official', 'custom_base'], true)) {
             mv_fail('Tipe produk tidak valid', 400);
         }
-        if ($price <= 0) {
-            mv_fail('Harga dasar harus lebih dari 0', 400);
+        if ($price <= 0 || $price > 100000000) {
+            mv_fail('Harga dasar harus antara 1 dan 100.000.000', 400);
+        }
+        if (mb_strlen($cover) > 500) {
+            mv_fail('Path gambar maksimal 500 karakter', 400);
         }
         if (!is_array($variants) || count($variants) === 0) {
             mv_fail('Minimal satu varian diperlukan', 400);
@@ -191,8 +194,11 @@ try {
             if ($size === '' || $color === '') {
                 mv_fail('Ukuran dan warna varian wajib diisi', 400);
             }
-            if ($stock < 0) {
-                mv_fail('Stok tidak boleh negatif', 400);
+            if ($stock < 0 || $stock > 1000000) {
+                mv_fail('Stok harus antara 0 dan 1.000.000', 400);
+            }
+            if ($price + $adj <= 0 || $price + $adj > 100000000) {
+                mv_fail('Harga efektif varian (harga dasar + penyesuaian) harus antara 1 dan 100.000.000', 400);
             }
         }
 
@@ -299,8 +305,11 @@ try {
         if (!in_array($productType, ['official', 'custom_base'], true)) {
             mv_fail('Tipe produk tidak valid', 400);
         }
-        if ($price <= 0) {
-            mv_fail('Harga dasar harus lebih dari 0', 400);
+        if ($price <= 0 || $price > 100000000) {
+            mv_fail('Harga dasar harus antara 1 dan 100.000.000', 400);
+        }
+        if (mb_strlen((string) $cover) > 500) {
+            mv_fail('Path gambar maksimal 500 karakter', 400);
         }
 
         if ($categorySlug !== null && $categorySlug !== '') {
@@ -353,33 +362,49 @@ try {
                     $adj = (int)($v['price_adjustment'] ?? 0);
 
                     if ($size === '' || $color === '') {
-                        throw new RuntimeException('Ukuran dan warna varian wajib diisi');
+                        throw new InvalidArgumentException('Ukuran dan warna varian wajib diisi');
                     }
-                    if ($stock < 0) {
-                        throw new RuntimeException('Stok tidak boleh negatif');
+                    if ($stock < 0 || $stock > 1000000) {
+                        throw new InvalidArgumentException('Stok harus antara 0 dan 1.000.000');
+                    }
+                    if ($price + $adj <= 0 || $price + $adj > 100000000) {
+                        throw new InvalidArgumentException('Harga efektif varian harus antara 1 dan 100.000.000');
                     }
                     if ($sku === '') {
                         $sku = $slug . '-' . strtolower(preg_replace('/[^a-z0-9]+/', '', $size . $color));
                     }
 
                     if ($vid !== '') {
-                        // update existing
+                        // update existing (pertahankan is_active kecuali dikirim eksplisit)
                         $stmt = $pdo->prepare("SELECT id FROM product_variants WHERE sku = ? AND id != ?");
                         $stmt->execute([$sku, $vid]);
                         if ($stmt->fetch()) {
-                            throw new RuntimeException('SKU sudah digunakan: ' . $sku);
+                            throw new InvalidArgumentException('SKU sudah digunakan: ' . $sku);
                         }
-                        $stmt = $pdo->prepare("
-                            UPDATE product_variants
-                            SET sku = ?, size = ?, color = ?, price_adjustment = ?, stock_qty = ?, is_active = 1, updated_at = NOW()
-                            WHERE id = ? AND product_id = ?
-                        ");
-                        $stmt->execute([$sku, $size, $color, $adj, $stock, $vid, $productId]);
+                        $hasActiveFlag = array_key_exists('is_active', $v) || array_key_exists('active', $v);
+                        if ($hasActiveFlag) {
+                            $vActive = array_key_exists('is_active', $v)
+                                ? mv_bool($v, 'is_active', true)
+                                : mv_bool($v, 'active', true);
+                            $stmt = $pdo->prepare("
+                                UPDATE product_variants
+                                SET sku = ?, size = ?, color = ?, price_adjustment = ?, stock_qty = ?, is_active = ?, updated_at = NOW()
+                                WHERE id = ? AND product_id = ?
+                            ");
+                            $stmt->execute([$sku, $size, $color, $adj, $stock, $vActive, $vid, $productId]);
+                        } else {
+                            $stmt = $pdo->prepare("
+                                UPDATE product_variants
+                                SET sku = ?, size = ?, color = ?, price_adjustment = ?, stock_qty = ?, updated_at = NOW()
+                                WHERE id = ? AND product_id = ?
+                            ");
+                            $stmt->execute([$sku, $size, $color, $adj, $stock, $vid, $productId]);
+                        }
                     } else {
                         $stmt = $pdo->prepare("SELECT id FROM product_variants WHERE sku = ?");
                         $stmt->execute([$sku]);
                         if ($stmt->fetch()) {
-                            throw new RuntimeException('SKU sudah digunakan: ' . $sku);
+                            throw new InvalidArgumentException('SKU sudah digunakan: ' . $sku);
                         }
                         $newId = 'v_' . bin2hex(random_bytes(16));
                         $stmt = $pdo->prepare("
@@ -392,9 +417,12 @@ try {
             }
 
             $pdo->commit();
-        } catch (Throwable $e) {
+        } catch (InvalidArgumentException $e) {
             $pdo->rollBack();
             mv_fail($e->getMessage(), 400);
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
         }
 
         mv_json(['success' => true, 'message' => 'Produk berhasil diperbarui']);
@@ -411,7 +439,13 @@ try {
         $stmt = $pdo->prepare("SELECT COUNT(*) FROM order_items WHERE product_id = ?");
         $stmt->execute([$productId]);
         if ((int)$stmt->fetchColumn() > 0) {
-            mv_fail('Tidak dapat menghapus produk yang sudah memiliki order. Nonaktifkan saja.', 400);
+            mv_fail('Tidak dapat menghapus produk yang sudah memiliki order. Nonaktifkan saja.', 409);
+        }
+
+        $stmt = $pdo->prepare("SELECT COUNT(*) FROM custom_requests WHERE product_id = ?");
+        $stmt->execute([$productId]);
+        if ((int)$stmt->fetchColumn() > 0) {
+            mv_fail('Tidak dapat menghapus produk yang masih dirujuk custom request. Nonaktifkan saja.', 409);
         }
 
         $pdo->beginTransaction();

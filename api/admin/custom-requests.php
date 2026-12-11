@@ -46,7 +46,7 @@ try {
         $page = max(1, (int)($_GET['page'] ?? 1));
         $limit = min(50, max(1, (int)($_GET['limit'] ?? 20)));
         $offset = ($page - 1) * $limit;
-        $search = trim($_GET['q'] ?? '');
+        $search = mv_query_string('q');
         $status = $_GET['status'] ?? 'all';
 
         $where = [];
@@ -103,8 +103,8 @@ try {
         $requestId = $input['id'] ?? ($_GET['id'] ?? '');
         $newStatus = $input['status'] ?? '';
         $finalPrice = isset($input['quoted_unit_price']) ? (int)$input['quoted_unit_price'] : null;
-        $adminNotes = trim($input['admin_note'] ?? '');
-        $rejectionReason = trim($input['rejection_reason'] ?? '');
+        $adminNotes = mb_substr(trim((string) ($input['admin_note'] ?? '')), 0, 2000);
+        $rejectionReason = mb_substr(trim((string) ($input['rejection_reason'] ?? '')), 0, 2000);
         if ($newStatus === 'rejected' && $rejectionReason === '') {
             $rejectionReason = $adminNotes;
         }
@@ -118,8 +118,11 @@ try {
             mv_fail('Status tidak valid', 400);
         }
 
-        if ($newStatus === 'approved' && (!$finalPrice || $finalPrice <= 0)) {
-            mv_fail('Harga final per unit wajib diisi untuk status approved', 400);
+        if ($newStatus === 'approved' && (!$finalPrice || $finalPrice <= 0 || $finalPrice > 100000000)) {
+            mv_fail('Harga final per unit harus antara 1 dan 100.000.000 untuk status approved', 400);
+        }
+        if ($finalPrice !== null && ($finalPrice < 0 || $finalPrice > 100000000)) {
+            mv_fail('Harga final per unit tidak valid', 400);
         }
 
         if ($newStatus === 'revision_requested' && $adminNotes === '') {
@@ -129,42 +132,68 @@ try {
             mv_fail('Alasan penolakan wajib diisi', 400);
         }
 
-        // Get current request
-        $stmt = $pdo->prepare("SELECT id, status FROM custom_requests WHERE id = ?");
-        $stmt->execute([$requestId]);
-        $request = $stmt->fetch();
-
-        if (!$request) {
-            mv_fail('Permintaan custom tidak ditemukan', 404);
-        }
+        // Transisi status mengikuti alur bisnis yang sudah dipakai UI/buyer.
+        $allowedTransitions = [
+            'submitted' => ['submitted', 'under_review', 'approved', 'revision_requested', 'rejected'],
+            'under_review' => ['under_review', 'approved', 'revision_requested', 'rejected'],
+            'revision_requested' => ['revision_requested', 'under_review', 'approved', 'rejected'],
+            'approved' => ['approved', 'under_review', 'revision_requested', 'rejected'],
+            'rejected' => ['rejected', 'under_review'],
+            'ordered' => ['ordered'],
+        ];
 
         session_start_secure();
         $adminId = $_SESSION['user_id'];
 
-        $updateFields = ['status = ?', 'updated_at = NOW()'];
-        $updateParams = [$newStatus];
+        $pdo->beginTransaction();
+        try {
+            // Kunci baris agar dua admin yang menyimpan bersamaan tidak saling menimpa.
+            $stmt = $pdo->prepare("SELECT id, status FROM custom_requests WHERE id = ? FOR UPDATE");
+            $stmt->execute([$requestId]);
+            $request = $stmt->fetch();
 
-        if ($finalPrice !== null) {
-            $updateFields[] = 'quoted_unit_price = ?';
-            $updateParams[] = $finalPrice;
-        }
-        if ($adminNotes) {
-            $updateFields[] = 'admin_note = ?';
-            $updateParams[] = $adminNotes;
-        }
-        if ($rejectionReason) {
-            $updateFields[] = 'admin_note = ?';
-            $updateParams[] = $rejectionReason;
-        }
-        if (in_array($newStatus, ['under_review', 'approved', 'rejected'])) {
-            $updateFields[] = 'reviewed_by = ?';
-            $updateParams[] = $adminId;
-            $updateFields[] = 'reviewed_at = NOW()';
-        }
+            if (!$request) {
+                $pdo->rollBack();
+                mv_fail('Permintaan custom tidak ditemukan', 404);
+            }
 
-        $updateParams[] = $requestId;
-        $stmt = $pdo->prepare("UPDATE custom_requests SET " . implode(', ', $updateFields) . " WHERE id = ?");
-        $stmt->execute($updateParams);
+            $currentStatus = (string) $request['status'];
+            if (!in_array($newStatus, $allowedTransitions[$currentStatus] ?? [], true)) {
+                $pdo->rollBack();
+                mv_fail("Transisi status dari {$currentStatus} ke {$newStatus} tidak diizinkan", 409);
+            }
+
+            $updateFields = ['status = ?', 'updated_at = NOW()'];
+            $updateParams = [$newStatus];
+
+            if ($finalPrice !== null) {
+                $updateFields[] = 'quoted_unit_price = ?';
+                $updateParams[] = $finalPrice;
+            }
+            if ($adminNotes) {
+                $updateFields[] = 'admin_note = ?';
+                $updateParams[] = $adminNotes;
+            }
+            if ($rejectionReason) {
+                $updateFields[] = 'admin_note = ?';
+                $updateParams[] = $rejectionReason;
+            }
+            if (in_array($newStatus, ['under_review', 'approved', 'rejected'])) {
+                $updateFields[] = 'reviewed_by = ?';
+                $updateParams[] = $adminId;
+                $updateFields[] = 'reviewed_at = NOW()';
+            }
+
+            $updateParams[] = $requestId;
+            $stmt = $pdo->prepare("UPDATE custom_requests SET " . implode(', ', $updateFields) . " WHERE id = ?");
+            $stmt->execute($updateParams);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
 
         echo json_encode([
             'success' => true,

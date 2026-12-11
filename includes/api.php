@@ -11,6 +11,7 @@ if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
 
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/csrf.php';
+mv_send_security_headers();
 
 /** Kirim respons JSON lalu hentikan eksekusi. */
 function mv_json(array $payload, int $code = 200): void
@@ -57,6 +58,22 @@ function mv_resource_id(array $input, string $key = 'id'): string
 }
 
 /**
+ * Baca parameter query string sebagai skalar. Parameter berbentuk array
+ * (mis. ?q[]=x) ditolak dengan HTTP 400 agar tidak menyebabkan error 500.
+ */
+function mv_query_string(string $key, string $default = ''): string
+{
+    if (!array_key_exists($key, $_GET)) {
+        return $default;
+    }
+    $v = $_GET[$key];
+    if (!is_scalar($v)) {
+        mv_fail('Parameter tidak valid', 400);
+    }
+    return trim((string) $v);
+}
+
+/**
  * Baca boolean dari input. Kunci yang tidak ada -> $default.
  * JSON false / 0 / "0" / "false" bermakna 0 (bukan sekadar isset()).
  */
@@ -87,10 +104,16 @@ function mv_paging(int $defaultLimit = 20, int $maxLimit = 200): array
     return [$page, $limit, ($page - 1) * $limit];
 }
 
+/** Path dasar folder storage proyek (tanpa trailing slash). */
+function mv_storage_base(): string
+{
+    return dirname(__DIR__) . DIRECTORY_SEPARATOR . 'storage';
+}
+
 /** Direktori root storage (realpath) atau null bila belum ada. */
 function mv_storage_root(): ?string
 {
-    $root = realpath(__DIR__ . '/../../storage');
+    $root = realpath(mv_storage_base());
     return $root === false ? null : $root;
 }
 
@@ -112,6 +135,18 @@ function mv_storage_resolve(string $relative): ?string
         return null;
     }
     return $full;
+}
+
+/** Hapus file di dalam storage/ secara aman berdasarkan path relatifnya. */
+function mv_storage_delete(?string $relative): void
+{
+    if ($relative === null || $relative === '') {
+        return;
+    }
+    $full = mv_storage_resolve($relative);
+    if ($full !== null && is_file($full)) {
+        @unlink($full);
+    }
 }
 
 /** Kirim file gambar dari storage ke browser (inline). */
@@ -176,7 +211,7 @@ function mv_validate_image_upload(array $file, int $maxSize, array $allowedMimes
 function mv_store_upload(array $file, string $subdir, string $ext): string
 {
     $relative = trim($subdir, '/') . '/' . date('Y/m') . '/' . bin2hex(random_bytes(16)) . '.' . $ext;
-    $absolute = __DIR__ . '/../../storage/' . $relative;
+    $absolute = mv_storage_base() . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relative);
     $dir = dirname($absolute);
     if (!is_dir($dir) && !mkdir($dir, 0755, true) && !is_dir($dir)) {
         mv_fail('Gagal membuat direktori upload', 500);

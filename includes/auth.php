@@ -24,10 +24,12 @@ function session_start_secure(): void
     }
 
     $sessionConfig = $config['session'];
+    $lifetime = max(60, (int) ($sessionConfig['lifetime'] ?? 3600));
+    @ini_set('session.gc_maxlifetime', (string) $lifetime);
 
     // Set cookie parameters BEFORE session_start
     session_set_cookie_params([
-        'lifetime' => $sessionConfig['lifetime'],
+        'lifetime' => $lifetime,
         'path' => '/',
         'domain' => '',
         'secure' => $sessionConfig['secure'],
@@ -66,14 +68,21 @@ function verify_password(string $password, string $hash): bool
  */
 function auth_get_current_user(): ?array
 {
+    global $config;
     session_start_secure();
 
     if (empty($_SESSION['user_id'])) {
         return null;
     }
 
+    $lifetime = max(60, (int) ($config['session']['lifetime'] ?? 3600));
+    if (isset($_SESSION['last_activity']) && (time() - (int) $_SESSION['last_activity']) > $lifetime) {
+        logout();
+        return null;
+    }
+
     $pdo = db();
-    $stmt = $pdo->prepare("SELECT id, name, email, role, is_active FROM users WHERE id = ? AND is_active = 1");
+    $stmt = $pdo->prepare("SELECT id, name, email, role, is_active, password_hash FROM users WHERE id = ? AND is_active = 1");
     $stmt->execute([$_SESSION['user_id']]);
     $user = $stmt->fetch();
 
@@ -83,7 +92,107 @@ function auth_get_current_user(): ?array
         return null;
     }
 
+    // Penanda perubahan password: sesi lama (di perangkat lain) otomatis
+    // tidak berlaku setelah password diubah. Tanpa kolom database baru.
+    $fingerprint = hash('sha256', (string) ($user['password_hash'] ?? ''));
+    if (isset($_SESSION['password_fingerprint']) && !hash_equals($_SESSION['password_fingerprint'], $fingerprint)) {
+        logout();
+        return null;
+    }
+    if (!isset($_SESSION['password_fingerprint'])) {
+        $_SESSION['password_fingerprint'] = $fingerprint;
+    }
+    unset($user['password_hash']);
+
+    $_SESSION['last_activity'] = time();
     return $user;
+}
+
+function mv_client_ip(): string
+{
+    return substr((string) ($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0'), 0, 45);
+}
+
+/**
+ * Cek apakah attemptKey telah melampaui batas percobaan dalam jendela lockout.
+ * Mengembalikan sisa detik lockout (0 jika masih diizinkan).
+ */
+function mv_rate_limit_remaining(PDO $pdo, string $attemptKey, ?int $maxAttempts = null, ?int $windowSeconds = null): int
+{
+    global $config;
+    $maxAttempts = $maxAttempts ?? max(1, (int) ($config['security']['max_login_attempts'] ?? 5));
+    $windowSeconds = $windowSeconds ?? max(60, (int) ($config['security']['lockout_duration'] ?? 900));
+    $cutoff = time() - $windowSeconds;
+    try {
+        $stmt = $pdo->prepare("SELECT COUNT(*) AS cnt, MIN(attempted_at) AS oldest FROM login_attempts WHERE attempt_key = ? AND attempted_at > ?");
+        $stmt->execute([substr($attemptKey, 0, 191), $cutoff]);
+        $row = $stmt->fetch();
+        $cnt = (int) ($row['cnt'] ?? 0);
+        if ($cnt >= $maxAttempts && !empty($row['oldest'])) {
+            return max(1, ((int) $row['oldest'] + $windowSeconds) - time());
+        }
+    } catch (Throwable $e) {
+        // Fail-closed: bila penyimpanan rate-limit gagal dibaca, tahan sementara agar tidak bisa di-bypass.
+        error_log('Rate limit check failed (fail-closed): ' . $e->getMessage());
+        return 60;
+    }
+    return 0;
+}
+
+function mv_rate_limit_record(PDO $pdo, string $attemptKey): void
+{
+    try {
+        $pdo->prepare("INSERT INTO login_attempts (attempt_key, ip_address, attempted_at) VALUES (?, ?, ?)")
+            ->execute([substr($attemptKey, 0, 191), mv_client_ip(), time()]);
+        // Bersihkan entri kedaluwarsa sesekali
+        if (random_int(1, 20) === 1) {
+            $pdo->prepare("DELETE FROM login_attempts WHERE attempted_at < ?")->execute([time() - 86400]);
+        }
+    } catch (Throwable $e) {
+        error_log('Rate limit record skipped: ' . $e->getMessage());
+    }
+}
+
+function mv_rate_limit_clear(PDO $pdo, string $attemptKey): void
+{
+    try {
+        $pdo->prepare("DELETE FROM login_attempts WHERE attempt_key = ?")->execute([substr($attemptKey, 0, 191)]);
+    } catch (Throwable $e) {
+        error_log('Rate limit clear skipped: ' . $e->getMessage());
+    }
+}
+
+/**
+ * Catat percobaan SEBELUM verifikasi kredensial (mengurangi race check-then-record).
+ * Mengembalikan ID baris agar bisa dibuang bila percobaan ternyata berhasil.
+ */
+function mv_rate_limit_begin(PDO $pdo, string $attemptKey): ?int
+{
+    try {
+        $stmt = $pdo->prepare("INSERT INTO login_attempts (attempt_key, ip_address, attempted_at) VALUES (?, ?, ?)");
+        $stmt->execute([substr($attemptKey, 0, 191), mv_client_ip(), time()]);
+        $id = (int) $pdo->lastInsertId();
+        if (random_int(1, 20) === 1) {
+            $pdo->prepare("DELETE FROM login_attempts WHERE attempted_at < ?")->execute([time() - 86400]);
+        }
+        return $id > 0 ? $id : null;
+    } catch (Throwable $e) {
+        error_log('Rate limit begin skipped: ' . $e->getMessage());
+        return null;
+    }
+}
+
+/** Hapus satu baris percobaan (dipakai bila login berhasil). */
+function mv_rate_limit_discard(PDO $pdo, ?int $attemptId): void
+{
+    if (!$attemptId) {
+        return;
+    }
+    try {
+        $pdo->prepare("DELETE FROM login_attempts WHERE id = ?")->execute([$attemptId]);
+    } catch (Throwable $e) {
+        error_log('Rate limit discard skipped: ' . $e->getMessage());
+    }
 }
 
 /**
@@ -112,6 +221,7 @@ function login_user(string $email, string $password): ?array
     $_SESSION['user_email'] = $user['email'];
     $_SESSION['user_role'] = $user['role'];
     $_SESSION['login_time'] = time();
+    $_SESSION['password_fingerprint'] = hash('sha256', (string) $user['password_hash']);
 
     // Generate CSRF token for this session
     generate_csrf_token();
@@ -192,8 +302,13 @@ function require_login(?string $redirectUrl = null): array
         if (is_api_request()) {
             api_abort(401, 'Silakan login terlebih dahulu');
         }
-        $next = $redirectUrl ?? ($_SERVER['REQUEST_URI'] ?? '/');
-        $loginUrl = base_url('login.php?next=' . urlencode($next));
+        $next = $redirectUrl ?? ($_SERVER['REQUEST_URI'] ?? '');
+        $base = base_url();
+        if ($base !== '/' && strpos($next, $base) === 0) {
+            $next = substr($next, strlen($base));
+        }
+        $next = ltrim((string) $next, '/');
+        $loginUrl = base_url('login.php' . ($next !== '' ? '?next=' . urlencode($next) : ''));
         header('Location: ' . $loginUrl);
         exit;
     }

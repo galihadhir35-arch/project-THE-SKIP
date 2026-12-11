@@ -74,8 +74,9 @@ try {
         $page = max(1, (int)($_GET['page'] ?? 1));
         $limit = min(50, max(1, (int)($_GET['limit'] ?? 20)));
         $offset = ($page - 1) * $limit;
-        $search = trim($_GET['q'] ?? '');
+        $search = mv_query_string('q');
         $status = $_GET['status'] ?? 'all';
+        $paymentStatus = $_GET['payment_status'] ?? 'all';
 
         $where = [];
         $params = [];
@@ -88,6 +89,10 @@ try {
         if ($status !== 'all') {
             $where[] = "o.status = ?";
             $params[] = $status;
+        }
+        if ($paymentStatus !== 'all') {
+            $where[] = "p.status = ?";
+            $params[] = $paymentStatus;
         }
         $isDate = static fn($v) => is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) === 1;
         if ($isDate($_GET['from'] ?? null)) {
@@ -129,7 +134,7 @@ try {
             exit;
         }
 
-        $countSql = "SELECT COUNT(*) FROM orders o JOIN users u ON o.user_id = u.id $whereSql";
+        $countSql = "SELECT COUNT(*) FROM orders o JOIN users u ON o.user_id = u.id LEFT JOIN payments p ON p.order_id = o.id $whereSql";
         $stmt = $pdo->prepare($countSql);
         $stmt->execute($params);
         $total = (int)$stmt->fetchColumn();
@@ -171,14 +176,15 @@ try {
 
         $orderId = $input['id'] ?? ($_GET['id'] ?? '');
         $newStatus = $input['status'] ?? '';
-        $notes = trim($input['notes'] ?? ($input['note'] ?? ''));
-        $courierName = trim($input['courier_name'] ?? '');
-        $trackingNumber = trim($input['tracking_number'] ?? '');
-        $paymentStatus = $input['payment_status'] ?? null;
-        $paymentRejectionNote = trim($input['payment_rejection_note'] ?? '');
+        $notes = mb_substr(trim((string) ($input['notes'] ?? ($input['note'] ?? ''))), 0, 2000);
+        $courierName = mb_substr(trim((string) ($input['courier_name'] ?? '')), 0, 100);
+        $trackingNumber = mb_substr(trim((string) ($input['tracking_number'] ?? '')), 0, 100);
 
         if (!$orderId || !$newStatus) {
             mv_fail('Order ID dan status wajib diisi', 400);
+        }
+        if (array_key_exists('payment_status', $input)) {
+            mv_fail('Status pembayaran harus diubah melalui endpoint verifikasi pembayaran', 400);
         }
 
         // Get admin user
@@ -205,28 +211,6 @@ try {
 
             if ($result['error']) {
                 mv_fail($result['error'], 400);
-            }
-
-            // Handle payment status update if provided (separate from order status)
-            if ($paymentStatus) {
-                $validPaymentStatuses = ['awaiting_proof', 'pending_verification', 'verified', 'rejected'];
-                if (in_array($paymentStatus, $validPaymentStatuses)) {
-                    $paymentFields = ['status = ?', 'updated_at = NOW()'];
-                    $paymentParams = [$paymentStatus];
-
-                    if ($paymentStatus === 'verified') {
-                        $paymentFields[] = 'verified_at = NOW()';
-                        $paymentFields[] = 'verified_by = ?';
-                        $paymentParams[] = $adminId;
-                    } elseif ($paymentStatus === 'rejected' && $paymentRejectionNote) {
-                        $paymentFields[] = 'rejection_note = ?';
-                        $paymentParams[] = $paymentRejectionNote;
-                    }
-
-                    $paymentParams[] = $orderId;
-                    $stmt = $pdo->prepare("UPDATE payments SET " . implode(', ', $paymentFields) . " WHERE order_id = ?");
-                    $stmt->execute($paymentParams);
-                }
             }
 
             echo json_encode(['success' => true, 'message' => "Status order berhasil diubah menjadi $newStatus"]);

@@ -26,7 +26,7 @@ try {
             cr.size,
             cr.color,
             cr.quantity,
-            cr.design_file_path,
+            IF(cr.design_file_path IS NOT NULL AND cr.design_file_path != '', 1, 0) AS has_design,
             cr.design_file_name,
             cr.design_notes,
             cr.status,

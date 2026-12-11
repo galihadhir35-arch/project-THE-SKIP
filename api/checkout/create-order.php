@@ -137,9 +137,17 @@ try {
     }
 
     // sp_create_order mengelola transaksinya sendiri (jangan dibungkus beginTransaction()).
-    [$orderId, $orderCode, $error] = mv_call_create_order(
-        $pdo, (string) $user['id'], $orderType, $items, $rateId, $recipient, $customRequestId !== '' ? $customRequestId : null
-    );
+    try {
+        [$orderId, $orderCode, $error] = mv_call_create_order(
+            $pdo, (string) $user['id'], $orderType, $items, $rateId, $recipient, $customRequestId !== '' ? $customRequestId : null
+        );
+    } catch (PDOException $e) {
+        // Pelanggaran UNIQUE (mis. custom_request_id sudah dipakai) -> 409, bukan 500.
+        if (($e->errorInfo[1] ?? 0) === 1062 || $e->getCode() === '23000') {
+            mv_fail('Pesanan untuk custom request ini sudah pernah dibuat.', 409);
+        }
+        throw $e;
+    }
     if ($error !== '' && $error !== null) {
         mv_fail($error, 409);
     }

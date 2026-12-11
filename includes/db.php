@@ -12,6 +12,12 @@ $db = $dbConfig['db'];
 // Samakan zona waktu PHP dan MySQL (NOW() vs date()) sesuai config.php
 date_default_timezone_set($dbConfig['app']['timezone'] ?? 'Asia/Jakarta');
 
+// Pastikan display_errors mengikuti config app.debug agar detail internal tidak bocor ke respons
+$isDebug = !empty($dbConfig['app']['debug']);
+ini_set('display_errors', $isDebug ? '1' : '0');
+ini_set('display_startup_errors', $isDebug ? '1' : '0');
+error_reporting($isDebug ? E_ALL : (E_ALL & ~E_DEPRECATED & ~E_STRICT));
+
 $pdo = null;
 
 function getPDO(): PDO

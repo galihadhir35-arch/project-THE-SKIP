@@ -1,0 +1,31 @@
+Options -Indexes
+
+# Lindungi direktori internal & sensitif dari akses web langsung
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(\.git|database|docs|includes|storage)(/|$) - [F,L]
+</IfModule>
+
+# Blokir file sensitif (SQL, Markdown, konfigurasi, log, backup)
+<FilesMatch "(?i)\.(sql|md|log|bak|backup)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<FilesMatch "(?i)^(config(\.example)?\.php|\.gitignore|\.htaccess)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# Header keamanan dikirim oleh aplikasi (mv_send_security_headers) agar tidak
+# terkirim ganda bersama mod_headers Apache (X-Frame-Options ganda dapat diabaikan browser).

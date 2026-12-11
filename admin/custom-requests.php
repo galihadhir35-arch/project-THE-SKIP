@@ -20,9 +20,9 @@ include "../includes/admin_nav.php";
             </div>
             <select id="admin-custom-filter" class="form-control form-control--sm" aria-label="Filter custom request">
                 <option value="all">Semua status</option>
-                <option value="draft">Draft</option>
+                <option value="submitted">Menunggu Tinjauan (Submitted)</option>
                 <option value="under_review">Sedang Ditinjau</option>
-                <option value="quoted">Ditawarkan Harga</option>
+                <option value="revision_requested">Perlu Revisi</option>
                 <option value="approved">Disetujui</option>
                 <option value="rejected">Ditolak</option>
                 <option value="ordered">Sudah Dipesan</option>

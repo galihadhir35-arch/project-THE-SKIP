@@ -12,12 +12,14 @@ $csrfConfig = $config['security'];
 
 function csrf_token_name(): string
 {
-    return $GLOBALS['csrf_token_name'] ?? 'csrf_token';
+    global $csrfConfig;
+    return $csrfConfig['csrf_token_name'] ?? 'csrf_token';
 }
 
 function csrf_header_name(): string
 {
-    return $GLOBALS['csrf_header_name'] ?? 'X-CSRF-Token';
+    global $csrfConfig;
+    return $csrfConfig['csrf_header_name'] ?? 'X-CSRF-Token';
 }
 
 function generate_csrf_token(): string
@@ -28,6 +30,13 @@ function generate_csrf_token(): string
         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
     }
 
+    return $_SESSION['csrf_token'];
+}
+
+function rotate_csrf_token(): string
+{
+    session_start_secure();
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
     return $_SESSION['csrf_token'];
 }
 

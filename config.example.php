@@ -44,7 +44,7 @@ return [
     'security' => [
         'csrf_token_name' => 'csrf_token',
         'csrf_header_name' => 'X-CSRF-Token',
-        'password_min_length' => 6,
+        'password_min_length' => 8,
         'max_login_attempts' => 5,
         'lockout_duration' => 900, // 15 menit
     ],

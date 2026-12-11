@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/auth.php';
+mv_send_security_headers();
 session_start_secure();
 $user = auth_get_current_user();
 $isLoggedIn = $user !== null;
@@ -7,6 +8,9 @@ $isAdmin = $user && $user['role'] === 'admin';
 $csrfToken = generate_csrf_token();
 $activeNav = $activeNav ?? '';
 $navActive = static fn(string ...$keys): string => in_array($activeNav, $keys, true) ? ' is-active' : '';
+$displayName = (string) ($user['name'] ?? 'User');
+$initial = function_exists('mb_substr') ? mb_substr($displayName, 0, 1, 'UTF-8') : substr($displayName, 0, 1);
+$initial = function_exists('mb_strtoupper') ? mb_strtoupper($initial, 'UTF-8') : strtoupper($initial);
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -16,7 +20,7 @@ $navActive = static fn(string ...$keys): string => in_array($activeNav, $keys, t
     <meta name="csrf-token" content="<?= htmlspecialchars($csrfToken) ?>">
     <title><?= htmlspecialchars($pageTitle ?? 'MerchVerse') ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous" referrerpolicy="no-referrer">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet" crossorigin="anonymous" referrerpolicy="no-referrer">
     <link href="https://fonts.googleapis.com/css2?family=New+Rocker&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="/merchverse/assets/css/style.css?v=<?= filemtime(__DIR__ . '/../assets/css/style.css') ?>" rel="stylesheet">
 </head>
@@ -75,8 +79,8 @@ $navActive = static fn(string ...$keys): string => in_array($activeNav, $keys, t
                 <?php if ($isLoggedIn): ?>
                     <div class="dropdown">
                         <button class="nav-user-btn" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Menu pengguna">
-                            <span class="user-avatar" aria-hidden="true"><?= strtoupper(substr($user['name'] ?? 'U', 0, 1)) ?></span>
-                            <span class="user-name d-none d-xl-inline"><?= htmlspecialchars($user['name'] ?? 'User') ?></span>
+                            <span class="user-avatar" aria-hidden="true"><?= e($initial) ?></span>
+                            <span class="user-name d-none d-xl-inline"><?= e($displayName) ?></span>
                             <i class="bi bi-chevron-down" aria-hidden="true"></i>
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end dropdown-user">

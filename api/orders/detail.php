@@ -49,7 +49,13 @@ try {
     $stmt->execute([$orderId]);
     $items = $stmt->fetchAll();
 
-    $stmt = $pdo->prepare("SELECT * FROM payments WHERE order_id = ? ORDER BY created_at DESC");
+    $stmt = $pdo->prepare("
+        SELECT id, order_id, method, amount, status, proof_file_name,
+               submitted_at, verified_at, rejection_note, created_at, updated_at
+        FROM payments
+        WHERE order_id = ?
+        ORDER BY created_at DESC
+    ");
     $stmt->execute([$orderId]);
     $payments = $stmt->fetchAll();
 

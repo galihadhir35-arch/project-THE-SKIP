@@ -46,7 +46,7 @@ try {
         $page = max(1, (int)($_GET['page'] ?? 1));
         $limit = min(50, max(1, (int)($_GET['limit'] ?? 20)));
         $offset = ($page - 1) * $limit;
-        $search = trim($_GET['q'] ?? '');
+        $search = mv_query_string('q');
         $status = $_GET['status'] ?? 'all';
 
         $where = [];
@@ -104,31 +104,18 @@ try {
 
         $paymentId = $input['id'] ?? ($_GET['id'] ?? '');
         $newStatus = $input['status'] ?? ''; // 'verified' or 'rejected'
-        $rejectionNote = trim($input['rejection_note'] ?? '');
+        $rejectionNote = mb_substr(trim((string) ($input['rejection_note'] ?? '')), 0, 2000);
 
         if (!$paymentId || !$newStatus) {
             mv_fail('Payment ID dan status wajib diisi', 400);
         }
 
-        if (!in_array($newStatus, ['verified', 'rejected'])) {
+        if (!in_array($newStatus, ['verified', 'rejected'], true)) {
             mv_fail('Status tidak valid (verified/rejected)', 400);
         }
 
         if ($newStatus === 'rejected' && !$rejectionNote) {
             mv_fail('Catatan penolakan wajib diisi', 400);
-        }
-
-        // Get payment
-        $stmt = $pdo->prepare("SELECT * FROM payments WHERE id = ?");
-        $stmt->execute([$paymentId]);
-        $payment = $stmt->fetch();
-
-        if (!$payment) {
-            mv_fail('Pembayaran tidak ditemukan', 404);
-        }
-
-        if ($payment['status'] !== 'pending_verification') {
-            mv_fail('Hanya pembayaran berstatus "menunggu verifikasi" yang dapat diverifikasi/ditolak', 409);
         }
 
         session_start_secure();
@@ -137,6 +124,31 @@ try {
         $pdo->beginTransaction();
 
         try {
+            $stmt = $pdo->prepare("
+                SELECT p.*, o.status AS order_status
+                FROM payments p
+                JOIN orders o ON o.id = p.order_id
+                WHERE p.id = ?
+                FOR UPDATE
+            ");
+            $stmt->execute([$paymentId]);
+            $payment = $stmt->fetch();
+
+            if (!$payment) {
+                $pdo->rollBack();
+                mv_fail('Pembayaran tidak ditemukan', 404);
+            }
+
+            if ($payment['status'] !== 'pending_verification') {
+                $pdo->rollBack();
+                mv_fail('Hanya pembayaran berstatus "menunggu verifikasi" yang dapat diverifikasi/ditolak', 409);
+            }
+
+            if (!in_array($payment['order_status'], ['awaiting_payment', 'payment_review'], true)) {
+                $pdo->rollBack();
+                mv_fail('Status pesanan tidak valid untuk verifikasi pembayaran', 409);
+            }
+
             // Update payment
             $updateFields = ['status = ?', 'verified_by = ?', 'verified_at = NOW()', 'updated_at = NOW()'];
             $updateParams = [$newStatus, $adminId];
@@ -150,23 +162,22 @@ try {
             $stmt = $pdo->prepare("UPDATE payments SET " . implode(', ', $updateFields) . " WHERE id = ?");
             $stmt->execute($updateParams);
 
-            // If verified, also update order status to processing
+            $oldOrderStatus = $payment['order_status'];
             if ($newStatus === 'verified') {
                 $stmt = $pdo->prepare("
                     UPDATE orders
-                    SET status = 'processing', paid_at = NOW(), updated_at = NOW()
+                    SET status = 'processing', paid_at = IFNULL(paid_at, NOW()), updated_at = NOW()
                     WHERE id = ? AND status IN ('awaiting_payment', 'payment_review')
                 ");
                 $stmt->execute([$payment['order_id']]);
 
-                // Add order status history
                 if ($stmt->rowCount() > 0) {
                     $historyId = 'osh_' . bin2hex(random_bytes(16));
                     $stmt = $pdo->prepare("
                         INSERT INTO order_status_history (id, order_id, old_status, new_status, changed_by, note, created_at)
-                        VALUES (?, ?, 'payment_review', 'processing', ?, 'Pembayaran terverifikasi admin', NOW())
+                        VALUES (?, ?, ?, 'processing', ?, 'Pembayaran terverifikasi admin', NOW())
                     ");
-                    $stmt->execute([$historyId, $payment['order_id'], $adminId]);
+                    $stmt->execute([$historyId, $payment['order_id'], $oldOrderStatus, $adminId]);
                 }
             } else {
                 // Ditolak: kembalikan order ke "menunggu pembayaran" agar pembeli bisa unggah ulang.
@@ -179,9 +190,9 @@ try {
                     $historyId = 'osh_' . bin2hex(random_bytes(16));
                     $stmt = $pdo->prepare("
                         INSERT INTO order_status_history (id, order_id, old_status, new_status, changed_by, note, created_at)
-                        VALUES (?, ?, 'payment_review', 'awaiting_payment', ?, ?, NOW())
+                        VALUES (?, ?, ?, 'awaiting_payment', ?, ?, NOW())
                     ");
-                    $stmt->execute([$historyId, $payment['order_id'], $adminId, 'Bukti pembayaran ditolak: ' . $rejectionNote]);
+                    $stmt->execute([$historyId, $payment['order_id'], $oldOrderStatus, $adminId, 'Bukti pembayaran ditolak: ' . $rejectionNote]);
                 }
             }
 
@@ -194,7 +205,9 @@ try {
             ]);
 
         } catch (Exception $e) {
-            $pdo->rollBack();
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             throw $e;
         }
         exit;

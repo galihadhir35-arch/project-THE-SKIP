@@ -31,6 +31,11 @@ include "includes/header.php";
                 </div>
 
                 <div class="form-group">
+                    <label for="profile-current-password">Password Saat Ini <span class="muted">(wajib jika mengganti email)</span></label>
+                    <input id="profile-current-password" type="password" class="form-control" autocomplete="current-password" placeholder="Kosongkan jika hanya mengubah nama">
+                </div>
+
+                <div class="form-group">
                     <label for="profile-username">Username</label>
                     <input id="profile-username" type="text" class="form-control" required autocomplete="username" readonly>
                     <p class="form-hint">Username tidak dapat diubah setelah registrasi.</p>
@@ -66,6 +71,22 @@ include "includes/header.php";
 
                 <button type="submit" class="btn btn--outline mt-m">Ubah Password</button>
             </form>
+
+            <?php if ($isLoggedIn): ?>
+            <hr class="mt-l mb-l">
+            <h3 class="mb-s">Akses Cepat Akun</h3>
+            <div class="d-flex gap-s flex-wrap">
+                <a href="/merchverse/orders.php" class="btn btn--outline btn--sm">Pesanan Saya</a>
+                <a href="/merchverse/custom-requests.php" class="btn btn--outline btn--sm">Custom Requests</a>
+                <?php if ($isAdmin): ?>
+                    <a href="/merchverse/admin/" class="btn btn--primary btn--sm">Dashboard Admin</a>
+                <?php endif; ?>
+                <form action="/merchverse/api/auth/logout.php" method="POST" class="d-inline">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+                    <button type="submit" class="btn btn--outline btn--sm text-critical">Keluar</button>
+                </form>
+            </div>
+            <?php endif; ?>
         </div>
     </div>
 </section>

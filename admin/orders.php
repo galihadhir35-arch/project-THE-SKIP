@@ -19,6 +19,7 @@ include "../includes/admin_nav.php";
                 <p class="muted">Perbarui status, kurir, dan nomor resi. Pesanan hanya dapat diproses setelah pembayaran terverifikasi.</p>
             </div>
             <div class="admin-filters">
+                <input type="search" id="admin-order-search" class="form-control form-control--sm" placeholder="Cari kode, nama, email&hellip;" aria-label="Cari pesanan">
                             <select id="admin-order-filter" class="form-control form-control--sm" aria-label="Filter status pesanan">
                     <option value="all">Semua status</option>
                     <option value="awaiting_payment">Menunggu Pembayaran</option>

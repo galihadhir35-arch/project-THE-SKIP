@@ -39,7 +39,7 @@ try {
         $page = max(1, (int)($_GET['page'] ?? 1));
         $limit = min(50, max(1, (int)($_GET['limit'] ?? 20)));
         $offset = ($page - 1) * $limit;
-        $search = trim($_GET['q'] ?? '');
+        $search = mv_query_string('q');
         $status = $_GET['status'] ?? 'all';
 
         $where = [];
@@ -85,15 +85,18 @@ try {
     if ($method === 'POST') {
         // Create shipping rate
         require_csrf_or_die();
-        $input = json_decode(file_get_contents('php://input'), true);
-        if (!$input) $input = $_POST;
+        $input = mv_input();
 
-        $area = trim($input['area'] ?? '');
-        $serviceName = trim($input['service_name'] ?? '');
-        $fee = (int)($input['fee'] ?? 0);
+        $area = trim((string) ($input['area'] ?? ''));
+        $serviceName = trim((string) ($input['service_name'] ?? ''));
+        $fee = (int) ($input['fee'] ?? -1);
+        $isActive = mv_bool($input, 'is_active', true);
 
-        if (!$area || !$serviceName || $fee < 0) {
-            mv_fail('Area, layanan, dan tarif wajib diisi', 400);
+        if ($area === '' || mb_strlen($area) > 100 || $serviceName === '' || mb_strlen($serviceName) > 100) {
+            mv_fail('Area dan layanan wajib diisi (maks 100 karakter)', 400);
+        }
+        if ($fee < 0 || $fee > 10000000) {
+            mv_fail('Tarif ongkir harus antara 0 dan 10.000.000', 400);
         }
 
         session_start_secure();
@@ -103,38 +106,47 @@ try {
 
         $stmt = $pdo->prepare("
             INSERT INTO shipping_rates (id, area, service_name, fee, is_active, updated_by, created_at, updated_at)
-            VALUES (?, ?, ?, ?, 1, ?, NOW(), NOW())
+            VALUES (?, ?, ?, ?, ?, ?, NOW(), NOW())
         ");
-        $stmt->execute([$rateId, $area, $serviceName, $fee, $adminId]);
+        $stmt->execute([$rateId, $area, $serviceName, $fee, $isActive, $adminId]);
 
         echo json_encode([
             'success' => true,
             'message' => 'Tarif pengiriman berhasil dibuat',
-            'data' => ['id' => $rateId, 'area' => $area, 'service_name' => $serviceName, 'fee' => $fee]
+            'data' => ['id' => $rateId, 'area' => $area, 'service_name' => $serviceName, 'fee' => $fee, 'is_active' => $isActive]
         ]);
         exit;
     }
 
     if ($method === 'PUT') {
-        // Update shipping rate
+        // Update shipping rate (partial update safe)
         require_csrf_or_die();
-        $input = json_decode(file_get_contents('php://input'), true);
-        if (!$input) $input = $_POST;
+        $input = mv_input();
 
-        $rateId = $input['id'] ?? ($_GET['id'] ?? '');
-        $area = trim($input['area'] ?? '');
-        $serviceName = trim($input['service_name'] ?? '');
-        $fee = (int)($input['fee'] ?? 0);
-        $isActive = isset($input['is_active']) ? (int)$input['is_active'] : 1;
-
-        if (!$rateId || !$area || !$serviceName || $fee < 0) {
-            mv_fail('ID, area, layanan, dan tarif wajib diisi', 400);
+        $rateId = mv_resource_id($input, 'id');
+        if ($rateId === '') {
+            mv_fail('ID tarif wajib diisi', 400);
         }
 
-        $stmt = $pdo->prepare("SELECT id FROM shipping_rates WHERE id = ?");
+        $stmt = $pdo->prepare("SELECT id, area, service_name, fee, is_active FROM shipping_rates WHERE id = ?");
         $stmt->execute([$rateId]);
-        if (!$stmt->fetch()) {
+        $existing = $stmt->fetch();
+        if (!$existing) {
             mv_fail('Tarif pengiriman tidak ditemukan', 404);
+        }
+
+        $area = array_key_exists('area', $input) ? trim((string) $input['area']) : $existing['area'];
+        $serviceName = array_key_exists('service_name', $input) ? trim((string) $input['service_name']) : $existing['service_name'];
+        $fee = array_key_exists('fee', $input) ? (int) $input['fee'] : (int) $existing['fee'];
+        $isActive = array_key_exists('is_active', $input)
+            ? mv_bool($input, 'is_active', (int) $existing['is_active'] === 1)
+            : (int) $existing['is_active'];
+
+        if ($area === '' || mb_strlen($area) > 100 || $serviceName === '' || mb_strlen($serviceName) > 100) {
+            mv_fail('Area dan layanan wajib diisi (maks 100 karakter)', 400);
+        }
+        if ($fee < 0 || $fee > 10000000) {
+            mv_fail('Tarif ongkir harus antara 0 dan 10.000.000', 400);
         }
 
         session_start_secure();

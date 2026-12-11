@@ -1,28 +1,10 @@
-# Protect storage directory - deny direct access to uploaded files
-# All files in storage/ should be served via PHP script with authentication
-
-<FilesMatch "\.(jpg|jpeg|png|webp|pdf|gif)$">
-    Order Deny,Allow
-    Deny from all
-</FilesMatch>
-
-# Prevent directory listing
+# Lindungi direktori storage - tolak akses web langsung (Apache 2.4 & 2.2)
 Options -Indexes
 
-# Prevent execution of PHP files in storage
-<FilesMatch "\.php$">
-    Order Deny,Allow
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
     Deny from all
-</FilesMatch>
-
-# Block access to hidden files
-<FilesMatch "^\.">
-    Order Deny,Allow
-    Deny from all
-</FilesMatch>
-
-# Block access to config and includes
-<FilesMatch "^(config|includes)\.">
-    Order Deny,Allow
-    Deny from all
-</FilesMatch>
+</IfModule>

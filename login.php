@@ -33,17 +33,6 @@ include "includes/header.php";
                     <button type="submit" class="btn btn--promo w-100 mt-s">Masuk</button>
                 </form>
                 <p class="auth-switch">Belum punya akun? <a class="link" href="/merchverse/register.php">Daftar sebagai pembeli</a></p>
-
-                <div class="demo-box">
-                    <p class="demo-box__title">Akun demo (prototype)</p>
-                    <div class="d-flex gap-s flex-wrap">
-                        <button type="button" class="btn btn--outline btn--sm" data-demo-login="buyer">Isi akun pembeli</button>
-                        <button type="button" class="btn btn--outline btn--sm" data-demo-login="admin">Isi akun admin</button>
-                    </div>
-                    <?php if ((require __DIR__ . '/config.php')['app']['env'] === 'development'): ?>
-                    <p class="form-hint mt-s">Demo &mdash; Pembeli: buyer@merchverse.com / Buyer#MerchVerse26<br>Admin: admin@merchverse.com / Admin#MerchVerse26</p>
-                    <?php endif; ?>
-                </div>
             </div>
             </div>
         </div>

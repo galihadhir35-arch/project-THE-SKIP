@@ -23,7 +23,7 @@ try {
     }
 
     // Parse query parameters
-    $search = isset($_GET['q']) ? trim($_GET['q']) : '';
+    $search = mv_query_string('q');
     $category = isset($_GET['category']) ? $_GET['category'] : 'all';
     $sort = isset($_GET['sort']) ? $_GET['sort'] : 'featured';
     $type = isset($_GET['type']) ? $_GET['type'] : 'all'; // official, custom_base, all

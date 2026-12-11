@@ -48,6 +48,16 @@ try {
     if ($item['product_type'] !== 'custom_base') mv_fail('Produk bukan produk custom base', 400);
     if ((int) $item['stock_qty'] < $quantity) mv_fail('Jumlah melebihi stok yang tersedia', 409);
 
+    // Batasi jumlah custom request aktif per pengguna untuk mencegah penumpukan spam/storage
+    $activeStmt = $pdo->prepare("
+        SELECT COUNT(*) FROM custom_requests
+        WHERE user_id = ? AND status IN ('submitted', 'under_review', 'revision_requested', 'approved')
+    ");
+    $activeStmt->execute([$user['id']]);
+    if ((int) $activeStmt->fetchColumn() >= 10) {
+        mv_fail('Batas maksimal 10 permintaan custom aktif tercapai. Selesaikan atau batalkan permintaan sebelumnya.', 409);
+    }
+
     $requestId = mv_id('cr_');
     $code = 'CR-' . date('ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 5));
 

@@ -10,6 +10,35 @@ function adminTableEmpty(cols, message) {
     return `<tr><td colspan="${cols}" class="table-empty">${escapeHtml(message)}</td></tr>`;
 }
 
+function renderAdminPager(anchorEl, meta, onPageChange) {
+    if (!anchorEl) return;
+    const host = anchorEl.closest('.table-wrap') || anchorEl;
+    const parent = host.parentElement;
+    if (!parent) return;
+    let pager = parent.querySelector(':scope > .admin-pager');
+    const totalPages = Number(meta?.total_pages || 1);
+    const page = Number(meta?.page || 1);
+    if (totalPages <= 1) {
+        if (pager) pager.remove();
+        return;
+    }
+    if (!pager) {
+        pager = document.createElement('div');
+        pager.className = 'admin-pager d-flex justify-content-between align-items-center mt-s flex-wrap gap-s';
+        host.insertAdjacentElement('afterend', pager);
+    }
+    pager.innerHTML = `
+        <span class="muted">Halaman ${page} dari ${totalPages} (${Number(meta?.total || 0)} data)</span>
+        <div class="d-flex gap-s">
+            <button type="button" class="btn btn--outline btn--sm" data-pager-prev ${page <= 1 ? 'disabled' : ''}>Sebelumnya</button>
+            <button type="button" class="btn btn--outline btn--sm" data-pager-next ${page >= totalPages ? 'disabled' : ''}>Berikutnya</button>
+        </div>`;
+    const prevBtn = pager.querySelector('[data-pager-prev]');
+    const nextBtn = pager.querySelector('[data-pager-next]');
+    if (prevBtn) prevBtn.onclick = () => page > 1 && onPageChange(page - 1);
+    if (nextBtn) nextBtn.onclick = () => page < totalPages && onPageChange(page + 1);
+}
+
 /* ---------- Responsive Table Labels ---------- */
 function initResponsiveTableLabels() {
     function labelTables() {
@@ -50,13 +79,15 @@ async function initAdminDashboard() {
     try {
         // Get stats via multiple API calls or create a dedicated endpoint
         // For now, we'll fetch data from existing endpoints
-        const [ordersRes, customRes, productsRes] = await Promise.all([
-            Api.get('admin/orders.php'),
-            Api.get('admin/custom-requests.php'),
-            Api.get('admin/products.php')
+        const [ordersRes, pendingPayRes, customRes, productsRes] = await Promise.all([
+            Api.get('admin/orders.php?limit=20'),
+            Api.get('admin/orders.php?payment_status=pending_verification&limit=50'),
+            Api.get('admin/custom-requests.php?limit=50'),
+            Api.get('admin/products.php?limit=50')
         ]);
 
         const orders = ordersRes.success ? ordersRes.data : [];
+        const pendingOrdersList = pendingPayRes.success ? pendingPayRes.data : orders.filter((o) => o.payment_status === 'pending_verification');
         const requests = customRes.success ? customRes.data : [];
         const products = productsRes.success ? productsRes.data : [];
 
@@ -105,8 +136,8 @@ async function initAdminDashboard() {
         $('#stat-pending-custom') && ($('#stat-pending-custom').textContent = stats.pendingCustom);
         $('#stat-products') && ($('#stat-products').textContent = stats.products);
 
-        const recent = orders
-            .toSorted((a, b) => new Date(b.created_at) - new Date(a.created_at))
+        const recent = [...orders]
+            .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
             .slice(0, 6);
 
         const recentBody = $('#admin-recent-orders');
@@ -131,7 +162,7 @@ async function initAdminDashboard() {
         const queue = $('#admin-queue');
         if (queue) {
             const pendingCustom = requests.filter((r) => ['submitted', 'under_review'].includes(r.status));
-            const pendingPayments = orders.filter((o) => o.payment_status === 'pending_verification');
+            const pendingPayments = pendingOrdersList;
             const rows = [];
 
             pendingCustom.forEach((r) => {
@@ -438,44 +469,42 @@ async function initAdminProducts() {
     if (!Auth.requireAdmin()) return;
 
     const search = $('#admin-product-search');
+    let currentPage = 1;
 
-    async function render() {
-        const term = (search ? search.value : "").trim().toLowerCase();
+    async function render(page = currentPage) {
+        currentPage = page;
+        const term = (search ? search.value : "").trim();
         try {
-            const response = await Api.get('admin/products.php');
+            const qs = new URLSearchParams({ page: String(currentPage), limit: '50' });
+            if (term) qs.set('q', term);
+            const response = await Api.get('admin/products.php?' + qs.toString());
             if (!response.success) throw new Error('Gagal memuat produk');
 
-            let products = response.data;
-
-            if (term) {
-                products = products.filter((p) =>
-                    [p.name, p.slug, p.category, p.product_type === "custom_base" ? "custom base" : "official"]
-                        .join(" ")
-                        .toLowerCase()
-                        .includes(term)
-                );
-            }
+            const products = response.data;
 
             body.innerHTML = products.length
                 ? products
                     .map(
                         (p) => `
-                        <tr class="${p.active === false || p.active === 0 ? "row-muted" : ""}">
+                        <tr class="${p.active === false || Number(p.active) === 0 ? "row-muted" : ""}">
                             <td><img class="table-thumb" src="${imageUrl(p.cover)}" alt="${escapeHtml(p.name)}" onerror="this.onerror=null;this.src='${baseUrl('assets/images/products/placeholder.svg')}';"></td>
                             <td><strong>${escapeHtml(p.name)}</strong><br><small class="muted">${escapeHtml(p.slug)}</small></td>
                             <td>${escapeHtml(p.category)}</td>
                             <td>${p.product_type === "custom_base" ? "Custom Base" : "Official"}</td>
                             <td>${formatPrice(p.price)}</td>
                             <td>${p.total_stock || 0}</td>
-                            <td>${p.active === false || p.active === 0 ? '<span class="badge badge--critical">Nonaktif</span>' : '<span class="badge badge--success">Aktif</span>'}</td>
+                            <td>${p.active === false || Number(p.active) === 0 ? '<span class="badge badge--critical">Nonaktif</span>' : '<span class="badge badge--success">Aktif</span>'}</td>
                             <td class="table-actions">
                                 <button type="button" class="btn btn--outline btn--sm" data-edit="${escapeHtml(p.id)}">Ubah</button>
-                                <button type="button" class="btn btn--outline btn--sm ${p.active === false || p.active === 0 ? "" : "text-critical"}" data-toggle="${escapeHtml(p.id)}">${p.active === false || p.active === 0 ? "Aktifkan" : "Nonaktifkan"}</button>
+                                <button type="button" class="btn btn--outline btn--sm ${p.active === false || Number(p.active) === 0 ? "" : "text-critical"}" data-toggle="${escapeHtml(p.id)}">${p.active === false || Number(p.active) === 0 ? "Aktifkan" : "Nonaktifkan"}</button>
+                                <button type="button" class="btn btn--outline btn--sm text-critical" data-delete="${escapeHtml(p.id)}" data-name="${escapeHtml(p.name)}">Hapus</button>
                             </td>
                         </tr>`
                     )
                     .join("")
                 : adminTableEmpty(8, term ? "Tidak ada produk yang cocok dengan pencarian." : "Belum ada produk.");
+
+            renderAdminPager(body, response.meta, (nextPage) => render(nextPage));
         } catch (e) {
             console.error('Products render error:', e);
             body.innerHTML = adminTableEmpty(8, 'Gagal memuat produk');
@@ -483,7 +512,7 @@ async function initAdminProducts() {
     }
 
     bind('#btn-add-product', 'click', () => openProductModal(null));
-    if (search) bind(search, 'input', render);
+    if (search) bind(search, 'input', () => render(1));
 
     bind(body, 'click', async (e) => {
         const editBtn = e.target.closest("[data-edit]");
@@ -520,6 +549,24 @@ async function initAdminProducts() {
                 render();
             } catch (err) {
                 toast(err.message || 'Gagal mengubah status', 'error');
+            }
+            return;
+        }
+
+        const deleteBtn = e.target.closest("[data-delete]");
+        if (deleteBtn) {
+            const productId = deleteBtn.dataset.delete;
+            const productName = deleteBtn.dataset.name || 'ini';
+            if (!confirm(`Hapus produk "${productName}"? Produk yang sudah dipakai pesanan atau custom request tidak dapat dihapus.`)) return;
+
+            try {
+                const response = await Api.delete(`admin/products.php?id=${encodeURIComponent(productId)}`);
+                if (!response.success) throw new Error(response.message);
+
+                toast("Produk dihapus.");
+                render();
+            } catch (err) {
+                toast(err.message || 'Gagal menghapus produk', 'error');
             }
         }
     });
@@ -577,21 +624,28 @@ async function initAdminOrders() {
     if (!Auth.requireAdmin()) return;
 
     const filter = $('#admin-order-filter');
+    const search = $('#admin-order-search');
     const from = $('#admin-order-from');
     const to = $('#admin-order-to');
     const exportLink = $('#admin-order-export');
     const highlight = new URLSearchParams(location.search).get("highlight");
+    let currentPage = 1;
+    let searchTimer;
 
-    async function render() {
+    async function render(page = currentPage) {
+        currentPage = page;
         try {
             const qs = new URLSearchParams();
+            if (search && search.value.trim() !== "") qs.set('q', search.value.trim());
             if (filter && filter.value !== "all") qs.set('status', filter.value);
             if (from && from.value) qs.set('from', from.value);
             if (to && to.value) qs.set('to', to.value);
+            qs.set('page', String(currentPage));
             qs.set('limit', '50');
             if (exportLink) {
                 const ex = new URLSearchParams(qs);
                 ex.delete('limit');
+                ex.delete('page');
                 ex.set('export', 'csv');
                 exportLink.href = apiUrl('admin/orders.php?' + ex.toString());
             }
@@ -600,7 +654,7 @@ async function initAdminOrders() {
             const response = await Api.get(url);
             if (!response.success) throw new Error('Gagal memuat pesanan');
 
-            let orders = response.data;
+            const orders = response.data;
 
             body.innerHTML = orders.length
                 ? orders
@@ -619,15 +673,21 @@ async function initAdminOrders() {
                     )
                     .join("")
                 : adminTableEmpty(8, "Tidak ada pesanan pada filter ini.");
+
+            renderAdminPager(body, response.meta, (nextPage) => render(nextPage));
         } catch (e) {
             console.error('Orders render error:', e);
             body.innerHTML = adminTableEmpty(8, 'Gagal memuat pesanan');
         }
     }
 
-    if (filter) bind(filter, 'change', render);
-    if (from) bind(from, 'change', render);
-    if (to) bind(to, 'change', render);
+    if (filter) bind(filter, 'change', () => render(1));
+    if (search) bind(search, 'input', () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(() => render(1), 300);
+    });
+    if (from) bind(from, 'change', () => render(1));
+    if (to) bind(to, 'change', () => render(1));
 
     bind(body, 'click', (e) => {
         const btn = e.target.closest("[data-manage]");
@@ -651,6 +711,9 @@ async function initAdminOrders() {
     jQuery(document).on('submit', '#order-manage-form', async function (ev) {
         ev.preventDefault();
         const form = this;
+        const submitBtn = form.querySelector('button[type="submit"]');
+        if (submitBtn && submitBtn.disabled) return;
+        const origLabel = submitBtn ? submitBtn.textContent : '';
         const orderId = form.dataset.orderId;
 
         const nextStatus = $('#of-status').value;
@@ -658,7 +721,11 @@ async function initAdminOrders() {
         const tracking = $('#of-tracking').value.trim();
         const note = $('#of-note').value.trim();
 
-        // Get current order to check payment status
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Menyimpan…';
+        }
+
         try {
             const checkRes = await Api.get(`admin/orders.php?id=${encodeURIComponent(orderId)}`);
             if (!checkRes.success) throw new Error('Pesanan tidak ditemukan');
@@ -685,6 +752,11 @@ async function initAdminOrders() {
             render();
         } catch (err) {
             toast(err.message || 'Gagal memperbarui pesanan', 'error');
+        } finally {
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = origLabel;
+            }
         }
     });
 
@@ -702,34 +774,36 @@ function customReviewModal(request) {
         : `<div class="design-placeholder">${icon("palette")}<span>${escapeHtml(request.design_file_path || "Tidak ada file")}</span></div>`;
 
     return `
-        <h2 class="modal__title">Tinjauan ${escapeHtml(request.id)}</h2>
-        <div class="review-layout">
-            <div class="review-preview-wrap">${preview}</div>
-            <div>
-                <p><strong>${escapeHtml(request.product_name)}</strong></p>
-                <p class="muted">${escapeHtml(request.size)} · ${escapeHtml(request.color)} · ${request.quantity} unit</p>
-                <p class="muted">Pemohon: (User ID: ${request.user_id})</p>
-                ${request.design_notes ? `<p class="request-note"><strong>Catatan pembeli:</strong> ${escapeHtml(request.design_notes)}</p>` : ""}
-            </div>
-        </div>
-        <form id="custom-review-form" data-request-id="${escapeHtml(request.id)}">
-            <div class="form-group">
-                <label for="cr-status">Keputusan</label>
-                <select id="cr-status" class="form-control">
-                    <option value="under_review" ${request.status === "under_review" ? "selected" : ""}>Sedang Ditinjau</option>
-                    <option value="approved" ${request.status === "approved" ? "selected" : ""}>Setujui Desain</option>
-                    <option value="revision_requested" ${request.status === "revision_requested" ? "selected" : ""}>Minta Revisi</option>
-                    <option value="rejected" ${request.status === "rejected" ? "selected" : ""}>Tolak</option>
-                </select>
-            </div>
-            <div class="form-group">
-                <label for="cr-price">Harga final per unit (Rp)</label>
-                <input id="cr-price" type="number" min="0" step="1000" class="form-control" value="${request.quoted_unit_price || ""}" placeholder="Wajib saat menyetujui">
-                <p class="form-hint">Harga estimasi studio bukan harga final. Total = harga final × jumlah + ongkir.</p>
-            </div>
-            <div class="form-group">
-                <label for="cr-note">Catatan admin</label>
-                <textarea id="cr-note" class="form-control" rows="3" placeholder="Alasan revisi/penolakan atau catatan produksi">${escapeHtml(request.admin_note || "")}</textarea>
+        <h2 class="modal__title">Tinjauan ${escapeHtml(request.code || request.id)}</h2>
+        <form id="custom-review-form" data-request-id="${escapeHtml(request.id)}" novalidate>
+            <div class="modal-body-scroll">
+                <div class="review-layout">
+                    <div class="review-preview-wrap">${preview}</div>
+                    <div>
+                        <p><strong>${escapeHtml(request.product_name)}</strong></p>
+                        <p class="muted">${escapeHtml(request.size)} · ${escapeHtml(request.color)} · ${request.quantity} unit</p>
+                        <p class="muted">Pemohon: ${escapeHtml(request.username || request.user_id)}</p>
+                        ${request.design_notes ? `<p class="request-note"><strong>Catatan pembeli:</strong> ${escapeHtml(request.design_notes)}</p>` : ""}
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="cr-status">Keputusan</label>
+                    <select id="cr-status" class="form-control">
+                        <option value="under_review" ${request.status === "under_review" ? "selected" : ""}>Sedang Ditinjau</option>
+                        <option value="approved" ${request.status === "approved" ? "selected" : ""}>Setujui Desain</option>
+                        <option value="revision_requested" ${request.status === "revision_requested" ? "selected" : ""}>Minta Revisi</option>
+                        <option value="rejected" ${request.status === "rejected" ? "selected" : ""}>Tolak</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="cr-price">Harga final per unit (Rp)</label>
+                    <input id="cr-price" type="number" min="0" step="1" class="form-control" value="${request.quoted_unit_price || ""}" placeholder="Wajib saat menyetujui">
+                    <p class="form-hint">Harga estimasi studio bukan harga final. Total = harga final × jumlah + ongkir.</p>
+                </div>
+                <div class="form-group">
+                    <label for="cr-note">Catatan admin</label>
+                    <textarea id="cr-note" class="form-control" rows="3" placeholder="Alasan revisi/penolakan atau catatan produksi">${escapeHtml(request.admin_note || "")}</textarea>
+                </div>
             </div>
             <div class="modal__actions">
                 <button type="button" class="btn btn--outline" data-close-modal>Batal</button>
@@ -743,13 +817,16 @@ async function initAdminCustomRequests() {
     if (!root) return;
     if (!Auth.requireAdmin()) return;
     const filter = $('#admin-custom-filter');
+    let currentPage = 1;
 
-    async function render() {
+    async function render(page = currentPage) {
+        currentPage = page;
         try {
-            let url = 'admin/custom-requests.php';
+            const qs = new URLSearchParams({ page: String(currentPage), limit: '50' });
             if (filter && filter.value !== "all") {
-                url += `?status=${encodeURIComponent(filter.value)}`;
+                qs.set('status', filter.value);
             }
+            const url = 'admin/custom-requests.php?' + qs.toString();
 
             const response = await Api.get(url);
             if (!response.success) throw new Error('Gagal memuat custom request');
@@ -787,13 +864,15 @@ async function initAdminCustomRequests() {
                     })
                     .join("")
                 : emptyState("palette", "Tidak ada custom request", "Belum ada permintaan pada filter ini.");
+
+            renderAdminPager(root, response.meta, (nextPage) => render(nextPage));
         } catch (e) {
             console.error('Custom requests render error:', e);
             root.innerHTML = emptyState("alert", "Gagal memuat data", e.message);
         }
     }
 
-    if (filter) bind(filter, 'change', render);
+    if (filter) bind(filter, 'change', () => render(1));
 
     bind(root, 'click', (e) => {
         const btn = e.target.closest("[data-review]");
@@ -813,9 +892,12 @@ async function initAdminCustomRequests() {
     });
 
     // Handle form submission via event delegation on modal
-    jQuery(document).on('submit', '#custom-review-form', async function (ev) {
+    jQuery(document).off('submit.customReview').on('submit.customReview', '#custom-review-form', async function (ev) {
         ev.preventDefault();
         const form = this;
+        const submitBtn = form.querySelector('button[type="submit"]');
+        if (submitBtn && submitBtn.disabled) return;
+        const origLabel = submitBtn ? submitBtn.textContent : '';
         const requestId = form.dataset.requestId;
 
         const status = $('#cr-status').value;
@@ -829,6 +911,11 @@ async function initAdminCustomRequests() {
         if (["revision_requested", "rejected"].includes(status) && !note) {
             toast("Catatan admin wajib diisi untuk revisi atau penolakan.", "error");
             return;
+        }
+
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Menyimpan…';
         }
 
         try {
@@ -846,6 +933,11 @@ async function initAdminCustomRequests() {
             render();
         } catch (err) {
             toast(err.message || 'Gagal menyimpan keputusan', 'error');
+        } finally {
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = origLabel;
+            }
         }
     });
 
@@ -860,13 +952,19 @@ async function initAdminPayments() {
 
     async function render() {
         try {
-            const response = await Api.get('admin/orders.php');
-            if (!response.success) throw new Error('Gagal memuat pesanan');
+            const [pendingRes, rejectedRes, awaitingRes] = await Promise.all([
+                Api.get('admin/orders.php?payment_status=pending_verification&limit=50'),
+                Api.get('admin/orders.php?payment_status=rejected&limit=50'),
+                Api.get('admin/orders.php?payment_status=awaiting_proof&limit=50')
+            ]);
+            if (!pendingRes.success || !rejectedRes.success || !awaitingRes.success) {
+                throw new Error('Gagal memuat pesanan');
+            }
 
-            const orders = response.data.sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at));
-            const pending = orders.filter((o) => o.payment_status === "pending_verification");
-            const rejected = orders.filter((o) => o.payment_status === "rejected");
-            const awaiting = orders.filter((o) => o.payment_status === "awaiting_proof" && o.status !== "cancelled");
+            const byUpdatedDesc = (a, b) => new Date(b.updated_at) - new Date(a.updated_at);
+            const pending = [...(pendingRes.data || [])].sort(byUpdatedDesc);
+            const rejected = [...(rejectedRes.data || [])].sort(byUpdatedDesc);
+            const awaiting = [...(awaitingRes.data || [])].filter((o) => o.status !== "cancelled").sort(byUpdatedDesc);
 
             const renderRow = (o) => {
                 const proof = o.payment_proof
@@ -930,7 +1028,7 @@ async function initAdminPayments() {
 
     // Event delegation for payment actions
     jQuery(document).on('click', '[data-proof]', function (e) {
-        const orderId = $(this).data('proof');
+        const orderId = this.dataset.proof;
         Api.get(`admin/orders.php?id=${encodeURIComponent(orderId)}`)
         .then(response => {
             if (response.success && response.data && response.data.order && (response.data.payments || [])[0]?.proof_file_path) {
@@ -950,7 +1048,7 @@ async function initAdminPayments() {
     });
 
     jQuery(document).on('click', '[data-verify]', async function (e) {
-        const paymentId = $(this).data('verify');
+        const paymentId = this.dataset.verify;
 
         if (!confirm('Verifikasi pembayaran simulasi ini?')) return;
 
@@ -970,7 +1068,7 @@ async function initAdminPayments() {
     });
 
     jQuery(document).on('click', '[data-reject]', function (e) {
-        const paymentId = $(this).data('reject');
+        const paymentId = this.dataset.reject;
 
         openModal(`
             <h2 class="modal__title">Tolak Pembayaran</h2>
@@ -987,9 +1085,12 @@ async function initAdminPayments() {
 
         jQuery('#reject-payment-form').on('submit', async function (ev) {
             ev.preventDefault();
+            const submitBtn = this.querySelector('button[type="submit"]');
+            if (submitBtn && submitBtn.disabled) return;
             const note = $('#reject-note').value.trim();
             if (!note) return;
 
+            if (submitBtn) submitBtn.disabled = true;
             try {
                 const response = await Api.put('admin/payments.php', {
                     id: paymentId,
@@ -1004,6 +1105,8 @@ async function initAdminPayments() {
                 render();
             } catch (err) {
                 toast(err.message || 'Gagal menolak pembayaran', 'error');
+            } finally {
+                if (submitBtn) submitBtn.disabled = false;
             }
         });
     });
@@ -1015,6 +1118,7 @@ async function initAdminPayments() {
 function rateModal(rate) {
     const isNew = !rate;
     const r = rate || { id: "", area: "", service_name: "", fee: 0, is_active: true };
+    const isRateActive = r.is_active !== false && Number(r.is_active) !== 0;
     return `
         <h2 class="modal__title">${isNew ? "Tambah Tarif Ongkir" : "Ubah Tarif Ongkir"}</h2>
         <form id="rate-form" data-rate-id="${escapeHtml(r.id)}">
@@ -1028,13 +1132,13 @@ function rateModal(rate) {
             </div>
             <div class="form-group">
                 <label for="rf-fee">Tarif (Rp)</label>
-                <input id="rf-fee" type="number" min="0" step="1000" class="form-control" value="${r.fee}" required>
+                <input id="rf-fee" type="number" min="0" step="1" class="form-control" value="${r.fee}" required>
             </div>
             <div class="form-group">
                 <label for="rf-active">Status</label>
                 <select id="rf-active" class="form-control">
-                    <option value="1" ${r.is_active !== false ? "selected" : ""}>Aktif</option>
-                    <option value="0" ${r.is_active === false ? "selected" : ""}>Nonaktif</option>
+                    <option value="1" ${isRateActive ? "selected" : ""}>Aktif</option>
+                    <option value="0" ${!isRateActive ? "selected" : ""}>Nonaktif</option>
                 </select>
             </div>
             <div class="modal__actions">
@@ -1048,10 +1152,12 @@ async function initAdminShipping() {
     const body = $('#admin-shipping-body');
     if (!body) return;
     if (!Auth.requireAdmin()) return;
+    let currentPage = 1;
 
-    async function render() {
+    async function render(page = currentPage) {
+        currentPage = page;
         try {
-            const response = await Api.get('admin/shipping.php');
+            const response = await Api.get(`admin/shipping.php?page=${currentPage}&limit=50`);
             if (!response.success) throw new Error('Gagal memuat tarif');
 
             const rates = response.data || [];
@@ -1060,11 +1166,11 @@ async function initAdminShipping() {
                 ? rates
                     .map(
                         (r) => `
-                        <tr class="${r.is_active === false || r.is_active === 0 ? "row-muted" : ""}">
+                        <tr class="${r.is_active === false || Number(r.is_active) === 0 ? "row-muted" : ""}">
                             <td>${escapeHtml(r.area)}</td>
                             <td>${escapeHtml(r.service_name)}</td>
                             <td>${formatPrice(r.fee)}</td>
-                            <td>${r.is_active === false || r.is_active === 0 ? '<span class="badge badge--critical">Nonaktif</span>' : '<span class="badge badge--success">Aktif</span>'}</td>
+                            <td>${r.is_active === false || Number(r.is_active) === 0 ? '<span class="badge badge--critical">Nonaktif</span>' : '<span class="badge badge--success">Aktif</span>'}</td>
                             <td class="table-actions">
                                 <button type="button" class="btn btn--outline btn--sm" data-edit-rate="${escapeHtml(r.id)}">Ubah</button>
                                 <button type="button" class="btn btn--outline btn--sm text-critical" data-delete-rate="${escapeHtml(r.id)}">Hapus</button>
@@ -1073,6 +1179,8 @@ async function initAdminShipping() {
                     )
                     .join("")
                 : adminTableEmpty(5, "Belum ada tarif pengiriman.");
+
+            renderAdminPager(body, response.meta, (nextPage) => render(nextPage));
         } catch (e) {
             console.error('Shipping render error:', e);
             body.innerHTML = adminTableEmpty(5, 'Gagal memuat tarif');
@@ -1083,6 +1191,8 @@ async function initAdminShipping() {
         openModal(rateModal(null));
         bind('#rate-form', 'submit', async function (e) {
             e.preventDefault();
+            const submitBtn = $('#rate-form button[type="submit"]');
+            if (submitBtn && submitBtn.disabled) return;
             const area = $('#rf-area').value.trim();
             const service_name = $('#rf-service').value.trim();
             const fee = Number($('#rf-fee').value) || 0;
@@ -1093,6 +1203,7 @@ async function initAdminShipping() {
                 return;
             }
 
+            if (submitBtn) submitBtn.disabled = true;
             try {
                 const response = await Api.post('admin/shipping.php', {
                     area,
@@ -1108,6 +1219,8 @@ async function initAdminShipping() {
                 render();
             } catch (err) {
                 toast(err.message || 'Gagal menambah tarif', 'error');
+            } finally {
+                if (submitBtn) submitBtn.disabled = false;
             }
         });
     });
@@ -1122,6 +1235,8 @@ async function initAdminShipping() {
                     openModal(rateModal(response.data));
                     bind('#rate-form', 'submit', async function (e) {
                         e.preventDefault();
+                        const submitBtn = $('#rate-form button[type="submit"]');
+                        if (submitBtn && submitBtn.disabled) return;
                         const area = $('#rf-area').value.trim();
                         const service_name = $('#rf-service').value.trim();
                         const fee = Number($('#rf-fee').value) || 0;
@@ -1132,6 +1247,7 @@ async function initAdminShipping() {
                             return;
                         }
 
+                        if (submitBtn) submitBtn.disabled = true;
                         try {
                             const updateRes = await Api.put(`admin/shipping.php?id=${encodeURIComponent(rateId)}`, {
                                 area,
@@ -1147,6 +1263,8 @@ async function initAdminShipping() {
                             render();
                         } catch (err) {
                             toast(err.message || 'Gagal memperbarui tarif', 'error');
+                        } finally {
+                            if (submitBtn) submitBtn.disabled = false;
                         }
                     });
                 }
@@ -1180,6 +1298,7 @@ async function initAdminShipping() {
 function userModal(user) {
     const isNew = !user;
     const u = user || { id: "", name: "", email: "", role: "buyer", is_active: true };
+    const isUserActive = u.is_active !== false && Number(u.is_active) !== 0;
     return `
         <h2 class="modal__title">${isNew ? "Tambah Pengguna" : "Ubah Pengguna"}</h2>
         <form id="user-form" data-user-id="${escapeHtml(u.id)}">
@@ -1203,8 +1322,8 @@ function userModal(user) {
                 <div class="form-group">
                     <label for="uf-active">Status</label>
                     <select id="uf-active" class="form-control">
-                        <option value="1" ${u.is_active !== false ? "selected" : ""}>Aktif</option>
-                        <option value="0" ${u.is_active === false ? "selected" : ""}>Nonaktif</option>
+                        <option value="1" ${isUserActive ? "selected" : ""}>Aktif</option>
+                        <option value="0" ${!isUserActive ? "selected" : ""}>Nonaktif</option>
                     </select>
                 </div>
             </div>
@@ -1224,10 +1343,12 @@ async function initAdminUsers() {
     const body = $('#admin-users-body');
     if (!body) return;
     if (!Auth.requireAdmin()) return;
+    let currentPage = 1;
 
-    async function render() {
+    async function render(page = currentPage) {
+        currentPage = page;
         try {
-            const response = await Api.get('admin/users.php');
+            const response = await Api.get(`admin/users.php?page=${currentPage}&limit=50`);
             if (!response.success) throw new Error('Gagal memuat pengguna');
 
             const users = response.data || [];
@@ -1236,20 +1357,22 @@ async function initAdminUsers() {
                 ? users
                     .map(
                         (u) => `
-                        <tr class="${u.is_active === false || u.is_active === 0 ? "row-muted" : ""}">
+                        <tr class="${u.is_active === false || Number(u.is_active) === 0 ? "row-muted" : ""}">
                             <td>${escapeHtml(u.name)}</td>
                             <td>${escapeHtml(u.email)}</td>
                             <td><span class="badge badge--${u.role === "admin" ? "primary" : "neutral"}">${u.role === "admin" ? "Admin" : "Pembeli"}</span></td>
-                            <td>${u.is_active === false || u.is_active === 0 ? '<span class="badge badge--critical">Nonaktif</span>' : '<span class="badge badge--success">Aktif</span>'}</td>
+                            <td>${u.is_active === false || Number(u.is_active) === 0 ? '<span class="badge badge--critical">Nonaktif</span>' : '<span class="badge badge--success">Aktif</span>'}</td>
                             <td>${formatDateShort(u.created_at)}</td>
                             <td class="table-actions">
                                 <button type="button" class="btn btn--outline btn--sm" data-edit-user="${escapeHtml(u.id)}">Ubah</button>
-                                ${u.id !== Auth.user?.id ? `<button type="button" class="btn btn--outline btn--sm text-critical" data-toggle-user="${escapeHtml(u.id)}">${u.is_active === false || u.is_active === 0 ? "Aktifkan" : "Nonaktifkan"}</button>` : '<span class="muted">(Anda)</span>'}
+                                ${u.id !== Auth.user?.id ? `<button type="button" class="btn btn--outline btn--sm text-critical" data-toggle-user="${escapeHtml(u.id)}">${u.is_active === false || Number(u.is_active) === 0 ? "Aktifkan" : "Nonaktifkan"}</button>` : '<span class="muted">(Anda)</span>'}
                             </td>
                         </tr>`
                     )
                     .join("")
                 : adminTableEmpty(6, "Belum ada pengguna.");
+
+            renderAdminPager(body, response.meta, (nextPage) => render(nextPage));
         } catch (e) {
             console.error('Users render error:', e);
             body.innerHTML = adminTableEmpty(6, 'Gagal memuat pengguna');
@@ -1260,6 +1383,8 @@ async function initAdminUsers() {
         openModal(userModal(null));
         bind('#user-form', 'submit', async function (e) {
             e.preventDefault();
+            const submitBtn = $('#user-form button[type="submit"]');
+            if (submitBtn && submitBtn.disabled) return;
             const name = $('#uf-name').value.trim();
             const email = $('#uf-email').value.trim();
             const password = $('#uf-password')?.value || '';
@@ -1279,12 +1404,14 @@ async function initAdminUsers() {
                 return;
             }
 
+            if (submitBtn) submitBtn.disabled = true;
             try {
                 const response = await Api.post('admin/users.php', {
                     name,
                     email,
                     password,
-                    role
+                    role,
+                    is_active
                 });
 
                 if (!response.success) throw new Error(response.message);
@@ -1294,6 +1421,8 @@ async function initAdminUsers() {
                 render();
             } catch (err) {
                 toast(err.message || 'Gagal menambah pengguna', 'error');
+            } finally {
+                if (submitBtn) submitBtn.disabled = false;
             }
         });
     });
@@ -1304,44 +1433,43 @@ async function initAdminUsers() {
             const userId = editBtn.dataset.editUser;
             try {
                 const response = await Api.get(`admin/users.php?id=${encodeURIComponent(userId)}`);
-                // Note: Admin users API doesn't have single GET by ID, we'd need to find in list
-                // For now, fetch list and find
-                const listRes = await Api.get('admin/users.php');
-                if (listRes.success && listRes.data) {
-                    const user = listRes.data.find(u => u.id === userId);
-                    if (user) {
-                        openModal(userModal(user));
-                        bind('#user-form', 'submit', async function (e) {
-                            e.preventDefault();
-                            const name = $('#uf-name').value.trim();
-                            const email = $('#uf-email').value.trim();
-                            const role = $('#uf-role').value;
-                            const is_active = $('#uf-active').value === "1";
+                if (response.success && response.data) {
+                    const user = response.data;
+                    openModal(userModal(user));
+                    bind('#user-form', 'submit', async function (e) {
+                        e.preventDefault();
+                        const submitBtn = $('#user-form button[type="submit"]');
+                        if (submitBtn && submitBtn.disabled) return;
+                        const name = $('#uf-name').value.trim();
+                        const email = $('#uf-email').value.trim();
+                        const role = $('#uf-role').value;
+                        const is_active = $('#uf-active').value === "1";
 
-                            if (!name || !email) {
-                                toast("Nama dan email wajib diisi.", "error");
-                                return;
-                            }
+                        if (!name || !email) {
+                            toast("Nama dan email wajib diisi.", "error");
+                            return;
+                        }
 
-                            try {
-                                // Update via API - need to send full data
-                                const updateRes = await Api.put(`admin/users.php?id=${encodeURIComponent(userId)}`, {
-                                    name,
-                                    email,
-                                    role,
-                                    is_active
-                                });
+                        if (submitBtn) submitBtn.disabled = true;
+                        try {
+                            const updateRes = await Api.put(`admin/users.php?id=${encodeURIComponent(userId)}`, {
+                                name,
+                                email,
+                                role,
+                                is_active
+                            });
 
-                                if (!updateRes.success) throw new Error(updateRes.message);
+                            if (!updateRes.success) throw new Error(updateRes.message);
 
-                                closeModal();
-                                toast("Pengguna diperbarui.");
-                                render();
-                            } catch (err) {
-                                toast(err.message || 'Gagal memperbarui pengguna', 'error');
-                            }
-                        });
-                    }
+                            closeModal();
+                            toast("Pengguna diperbarui.");
+                            render();
+                        } catch (err) {
+                            toast(err.message || 'Gagal memperbarui pengguna', 'error');
+                        } finally {
+                            if (submitBtn) submitBtn.disabled = false;
+                        }
+                    });
                 }
             } catch (err) {
                 toast('Gagal memuat detail pengguna', 'error');
@@ -1353,21 +1481,19 @@ async function initAdminUsers() {
         if (toggleBtn) {
             const userId = toggleBtn.dataset.toggleUser;
             try {
-                const listRes = await Api.get('admin/users.php');
-                if (listRes.success && listRes.data) {
-                    const user = listRes.data.find(u => u.id === userId);
-                    if (user) {
-                        const newActive = user.is_active === false || user.is_active === 0;
-                        if (!confirm(`${newActive ? "Aktifkan" : "Nonaktifkan"} pengguna "${user.name}"?`)) return;
+                const detailRes = await Api.get(`admin/users.php?id=${encodeURIComponent(userId)}`);
+                if (detailRes.success && detailRes.data) {
+                    const user = detailRes.data;
+                    const newActive = user.is_active === false || Number(user.is_active) === 0;
+                    if (!confirm(`${newActive ? "Aktifkan" : "Nonaktifkan"} pengguna "${user.name}"?`)) return;
 
-                        const updateRes = await Api.put(`admin/users.php?id=${encodeURIComponent(userId)}`, {
-                            is_active: newActive
-                        });
-                        if (!updateRes.success) throw new Error(updateRes.message);
+                    const updateRes = await Api.put(`admin/users.php?id=${encodeURIComponent(userId)}`, {
+                        is_active: newActive
+                    });
+                    if (!updateRes.success) throw new Error(updateRes.message);
 
-                        toast("Status pengguna diperbarui.");
-                        render();
-                    }
+                    toast("Status pengguna diperbarui.");
+                    render();
                 }
             } catch (err) {
                 toast(err.message || 'Gagal mengubah status', 'error');

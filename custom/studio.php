@@ -17,7 +17,7 @@ include "../includes/header.php";
         <div class="alert alert--info" id="studio-login-notice" hidden>
             <p style="margin: 0 0 var(--spacing-s);">Masuk untuk mengirim permintaan. Anda tetap bisa menyiapkan desain dulu.</p>
             <div class="form-actions">
-                <a href="/merchverse/login.php?next=/merchverse/custom/studio.php" class="btn btn--primary">Masuk</a>
+                <a href="/merchverse/login.php?next=custom%2Fstudio.php" class="btn btn--primary">Masuk</a>
                 <a href="/merchverse/register.php" class="btn btn--outline">Daftar</a>
             </div>
         </div>

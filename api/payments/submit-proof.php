@@ -13,13 +13,10 @@ require_once __DIR__ . '/../../includes/api.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
-$absolutePath = null;
+$storedRelative = null;
 
 try {
     mv_require_method('POST');
-    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
-        mv_fail('Method not allowed', 405);
-    }
     require_csrf_or_die();
     $user = require_buyer();
     $pdo = db();
@@ -29,6 +26,14 @@ try {
     $orderId = trim((string) ($_POST['order_id'] ?? ''));
     if ($orderId === '') {
         mv_fail('Order ID wajib diisi', 400);
+    }
+
+    // Batasi frekuensi unggah ulang bukti per pengguna (anti-spam storage).
+    $limitKey = 'upload_proof:' . $user['id'];
+    $wait = mv_rate_limit_remaining($pdo, $limitKey, 20, 3600);
+    if ($wait > 0) {
+        $mins = max(1, (int) ceil($wait / 60));
+        mv_fail("Terlalu banyak unggahan bukti pembayaran. Coba lagi dalam {$mins} menit.", 429);
     }
     if (!isset($_FILES['payment_proof'])) {
         mv_fail('Bukti pembayaran wajib diunggah', 400);
@@ -59,7 +64,7 @@ try {
         // Validasi file (ukuran, MIME asli, ekstensi) dengan helper bersama.
         [$ext] = mv_validate_image_upload($_FILES['payment_proof'], (int) $up['max_size'], $up['allowed_mimes'], $up['allowed_extensions']);
         $relative = mv_store_upload($_FILES['payment_proof'], 'payment-proofs', $ext);
-        $absolutePath = __DIR__ . '/../../storage/' . $relative;
+        $storedRelative = $relative;
 
         $pdo->prepare("
             UPDATE payments
@@ -81,12 +86,11 @@ try {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
-        if ($absolutePath && is_file($absolutePath)) {
-            @unlink($absolutePath);
-        }
+        mv_storage_delete($storedRelative);
         throw $e;
     }
 
+    mv_rate_limit_record($pdo, $limitKey);
     mv_json([
         'success' => true,
         'message' => 'Bukti pembayaran berhasil dikirim. Menunggu verifikasi admin.',
@@ -99,8 +103,6 @@ try {
     ]);
 
 } catch (Throwable $e) {
-    if ($absolutePath && is_file($absolutePath)) {
-        @unlink($absolutePath);
-    }
+    mv_storage_delete($storedRelative);
     mv_server_error($e, 'Payments Submit Proof');
 }

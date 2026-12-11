@@ -13,6 +13,22 @@ function baseUrl(path = '') {
     return MV_BASE + String(path).replace(/^\/+/, '');
 }
 
+function safeNextUrl(rawNext) {
+    if (!rawNext || typeof rawNext !== 'string') return null;
+    let next = rawNext.trim();
+    if (!next || /^([a-z][a-z0-9+.-]*:|\/\/)/i.test(next) || next.includes('\\')) {
+        return null;
+    }
+    if (MV_BASE !== '/' && next.startsWith(MV_BASE)) {
+        next = next.slice(MV_BASE.length);
+    }
+    next = next.replace(/^\/+/, '');
+    if (!next || /^([a-z][a-z0-9+.-]*:|\/\/)/i.test(next)) {
+        return null;
+    }
+    return baseUrl(next);
+}
+
 function apiUrl(endpoint) {
     return baseUrl('api/' + String(endpoint).replace(/^\/+/, ''));
 }
@@ -177,6 +193,10 @@ const Auth = {
     async login(email, password) {
         const response = await Api.post('auth/login.php', { email, password });
         if (response.success) {
+            if (response.data?.csrf_token) {
+                const meta = document.querySelector('meta[name="csrf-token"]');
+                if (meta) meta.content = response.data.csrf_token;
+            }
             this.user = response.data;
             this.notifyListeners();
             return this.user;
@@ -189,6 +209,10 @@ const Auth = {
             name, email, password, confirm_password: confirmPassword
         });
         if (response.success) {
+            if (response.data?.csrf_token) {
+                const meta = document.querySelector('meta[name="csrf-token"]');
+                if (meta) meta.content = response.data.csrf_token;
+            }
             this.user = response.data;
             this.notifyListeners();
             return this.user;
@@ -290,6 +314,10 @@ const Cart = {
         throw new Error(response.message);
     },
 
+    async setQuantity(productId, variantId, quantity) {
+        return this.update(productId, variantId, quantity);
+    },
+
     async remove(productId, variantId) {
         return this.update(productId, variantId, 0);
     },
@@ -319,9 +347,11 @@ const Cart = {
     },
     notifyChange() {
         this.listeners.forEach(cb => cb(this));
-        // Update badge in header
-        const badge = $('#navCartBadge') || $('#tabCartBadge');
-        if (badge) badge.textContent = this.count();
+        // Update badge in header & mobile tab bar
+        const total = this.count();
+        $$('#navCartBadge, #tabCartBadge').forEach(el => {
+            el.textContent = total;
+        });
     }
 };
 
@@ -537,47 +567,6 @@ function bindQuickAdd(root = document) {
 
 /* ---------- Header / Nav ---------- */
 async function initHeader() {
-    const $burger = jQuery('#burger');
-    const $menu = jQuery('#nav-menu');
-    if ($burger.length && $menu.length) {
-        $burger.on('click', () => {
-            const open = $menu.toggleClass('is-open').hasClass('is-open');
-            $burger.attr('aria-expanded', open);
-            jQuery('body').toggleClass('nav-open', open);
-        });
-        $menu.find('a').on('click', () => {
-            $menu.removeClass('is-open');
-            $burger.attr('aria-expanded', 'false');
-            jQuery('body').removeClass('nav-open');
-        });
-    }
-
-    const logout = async () => {
-        await Auth.logout();
-        toast('Anda telah keluar.');
-        setTimeout(() => (location.href = baseUrl('index.php')), 400);
-    };
-
-    const firstName = Auth.user ? escapeHtml(Auth.user.full_name?.split(' ')[0] || Auth.user.username) : '';
-    const loginBtn = (extra = '') =>
-        `<a href="${baseUrl('login.php')}" class="btn btn--outline btn--sm" ${extra}>Masuk</a>`;
-
-    if (Auth.user) {
-        jQuery('#nav-account')
-            .html(`<a class="nav-link nav-user" href="${baseUrl('orders.php')}">Halo, ${firstName}</a>
-                <button class="nav-link nav-logout" id="logout-btn" type="button">Keluar</button>`)
-            .find('#logout-btn').on('click', logout);
-        jQuery('#nav-account-mobile')
-            .html(`<span class="nav-user">Halo, ${firstName}</span>
-                <button class="nav-link nav-logout" id="logout-btn-mobile" type="button">Keluar</button>`)
-            .find('#logout-btn-mobile').on('click', logout);
-    } else {
-        jQuery('#nav-account').html(loginBtn());
-        jQuery('#nav-account-mobile').html(loginBtn('style="width:100%;text-align:left;"'));
-    }
-
-    jQuery('#nav-admin, #footer-admin-link').prop('hidden', !Auth.isAdmin());
-
     Cart.onChange(() => {
         const count = Cart.count();
         jQuery('#navCartBadge, #tabCartBadge').text(count);
@@ -897,13 +886,13 @@ async function initCartPage() {
 
         $container.html(
             items
-                .map(({ product_id, variant_id, quantity, unit_price, name, size, color, sku, stock }) => {
+                .map(({ product_id, variant_id, quantity, unit_price, name, size, color, sku, stock, cover }) => {
                     const ids = `data-pid="${escapeHtml(product_id)}" data-vid="${escapeHtml(variant_id)}"`;
                     const href = baseUrl('shop/detail.php?id=' + encodeURIComponent(product_id));
                     return `
                 <div class="cart-item card">
                     <a class="cart-item__media" href="${href}">
-                        <img src="${imageUrl(items[0]?.cover || 'images/products/placeholder.svg')}" alt="${escapeHtml(name)}" onerror="this.onerror=null;this.src='${assetUrl('images/products/placeholder.svg')}';">
+                        <img src="${imageUrl(cover || 'images/products/placeholder.svg')}" alt="${escapeHtml(name)}" onerror="this.onerror=null;this.src='${assetUrl('images/products/placeholder.svg')}';">
                     </a>
                     <div class="cart-item__info">
                         <a class="cart-item__title" href="${href}">${escapeHtml(name)}</a>
@@ -953,10 +942,20 @@ async function initCartPage() {
 
     $container.on('change', 'input[data-pid]', async function () {
         const $input = jQuery(this);
-        const qty = parseInt($input.val(), 10) || 1;
+        const pid = String($input.data('pid'));
+        const vid = String($input.data('vid'));
+        const current = Cart.getItems().find(i => i.product_id === pid && i.variant_id === vid);
+        const prevQty = current ? current.quantity : 1;
+        const qty = parseInt($input.val(), 10);
+        if (!Number.isFinite(qty) || qty < 1) {
+            $input.val(prevQty);
+            toast('Kuantitas minimal 1.', 'error');
+            return;
+        }
         try {
-            await Cart.setQuantity(String($input.data('pid')), String($input.data('vid')), qty);
+            await Cart.setQuantity(pid, vid, qty);
         } catch (e) {
+            $input.val(prevQty);
             toast(e.message, 'error');
         }
     });
@@ -967,10 +966,10 @@ async function initCartPage() {
             return;
         }
         if (!Auth.user) {
-            location.href = baseUrl('login.php?next=' + encodeURIComponent('checkout.php'));
+            location.href = baseUrl('login.php?next=' + encodeURIComponent('checkout/index.php'));
             return;
         }
-        location.href = baseUrl('checkout.php');
+        location.href = baseUrl('checkout/index.php');
     });
 
     Cart.onChange(render);
@@ -1050,16 +1049,25 @@ async function initCheckout() {
     $form.prop('hidden', false);
 
     // Load shipping rates
+    let loadedRates = [];
+    const $submitBtn = $form.find('button[type="submit"]');
     try {
         const response = await Api.get('cart/get.php'); // includes shipping_rates
         if (response.success) {
-            $shipping.html('<option value="">Pilih area & layanan…</option>');
-            (response.data.shipping_rates || []).forEach(rate => {
-                jQuery('<option>', { value: rate.id, text: `${rate.area} — ${rate.service_name} (${formatPrice(rate.fee)})` }).appendTo($shipping);
-            });
-            const requestedRate = params.get('rate');
-            const preferredRate = (response.data.shipping_rates || []).find(r => r.id == requestedRate) || response.data.shipping_rates[0];
-            if (preferredRate) $shipping.val(preferredRate.id);
+            loadedRates = response.data.shipping_rates || [];
+            if (!loadedRates.length) {
+                $shipping.html('<option value="">Belum ada tarif pengiriman aktif</option>');
+                $submitBtn.prop('disabled', true);
+                $errorBox.prop('hidden', false).text('Tarif pengiriman belum tersedia. Silakan hubungi admin.');
+            } else {
+                $shipping.html('<option value="">Pilih area & layanan…</option>');
+                loadedRates.forEach(rate => {
+                    jQuery('<option>', { value: rate.id, text: `${rate.area} — ${rate.service_name} (${formatPrice(rate.fee)})` }).appendTo($shipping);
+                });
+                const requestedRate = params.get('rate');
+                const preferredRate = loadedRates.find(r => String(r.id) === String(requestedRate)) || loadedRates[0];
+                if (preferredRate) $shipping.val(preferredRate.id);
+            }
         }
     } catch (e) {
         console.error('Failed to load shipping rates:', e);
@@ -1067,8 +1075,8 @@ async function initCheckout() {
 
     function currentRate() {
         const rateId = $shipping.val();
-        // We'll fetch the fee from server when submitting
-        return { id: rateId, fee: 0 };
+        const found = loadedRates.find(r => String(r.id) === String(rateId));
+        return { id: rateId, fee: found ? Number(found.fee) : 0 };
     }
 
     function subtotalValue() {
@@ -1084,31 +1092,20 @@ async function initCheckout() {
                 </div>`)
             .join(''));
         const subtotal = subtotalValue();
+        const fee = currentRate().fee;
         $subtotal.text(formatPrice(subtotal));
-        // Shipping fee will be updated on change
-        $total.text(formatPrice(subtotal + Number(currentRate().fee)));
+        $shippingFee.text(formatPrice(fee));
+        $total.text(formatPrice(subtotal + fee));
     }
 
     if (Auth.user) $name.val(Auth.user.full_name || Auth.user.name || '');
-    $shipping.on('change', async () => {
-        const rateId = $shipping.val();
-        if (rateId) {
-            try {
-                const response = await Api.get(`cart/get.php`); // re-fetch to get shipping fee
-                const rate = (response.data.shipping_rates || []).find(r => r.id == rateId);
-                if (rate) {
-                    const subtotal = subtotalValue();
-                    $shippingFee.text(formatPrice(rate.fee));
-                    $total.text(formatPrice(subtotal + rate.fee));
-                }
-            } catch (e) {}
-        }
-        renderSummary();
-    });
+    $shipping.on('change', renderSummary);
     renderSummary();
 
+    let isSubmittingOrder = false;
     $form.on('submit', async (e) => {
         e.preventDefault();
+        if (isSubmittingOrder) return;
         const recipient = {
             name: $name.val().trim(),
             phone: $phone.val().trim(),
@@ -1133,6 +1130,10 @@ async function initCheckout() {
             $errorBox[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
             return;
         }
+
+        isSubmittingOrder = true;
+        const origLabel = $submitBtn.text();
+        $submitBtn.prop('disabled', true).text('Memproses pesanan...');
 
         try {
             const orderData = {
@@ -1162,6 +1163,8 @@ async function initCheckout() {
                 location.href = baseUrl(`orders/detail.php?id=${encodeURIComponent(response.data.order_id)}&created=1`);
             }, 500);
         } catch (e) {
+            isSubmittingOrder = false;
+            $submitBtn.prop('disabled', false).text(origLabel);
             toast(e.message || 'Gagal membuat pesanan. Coba lagi.', 'error');
         }
     });
@@ -1348,8 +1351,8 @@ async function initOrderDetail() {
                     <section class="panel">
                         <h2 class="panel__title">Riwayat Status</h2>
                         <ol class="timeline">
-                            ${history
-                                .toReversed()
+                            ${[...history]
+                                .reverse()
                                 .map(h => `<li><span class="timeline__dot"></span><div><strong>${escapeHtml(statusLabelText('order', h.new_status))}</strong><p>${escapeHtml(h.note || '')}</p><small class="muted">${formatDate(h.created_at)}</small></div></li>`)
                                 .join('')}
                         </ol>
@@ -1454,6 +1457,7 @@ async function initCustomStudio() {
     let selectedVariant = null;
     let designData = null;
     let designName = '';
+    let designFileObj = null;
 
     try {
         const response = await Api.get('products.php?type=custom_base');
@@ -1578,6 +1582,7 @@ async function initCustomStudio() {
             }
             try {
                 designData = await compressImage(file, 1400, 0.82);
+                designFileObj = file;
                 designName = file.name;
                 showDesignSelected(file.name, designData);
                 previewArt.src = designData;
@@ -1587,6 +1592,7 @@ async function initCustomStudio() {
                 studioSetStep(3);
             } catch (err) {
                 designData = null;
+                designFileObj = null;
                 designName = '';
                 showDesignEmpty();
                 previewArt.hidden = true;
@@ -1661,24 +1667,37 @@ async function initCustomStudio() {
             });
         }
 
+        function clearDesignSelection() {
+            designInput.value = '';
+            designData = null;
+            designFileObj = null;
+            designName = '';
+            showDesignEmpty();
+            previewArt.hidden = true;
+            previewEmpty.hidden = false;
+        }
+
         const replaceBtn = $('#design-replace');
         if (replaceBtn) {
             bind(replaceBtn, 'click', () => {
-                designInput.value = '';
-                designData = null;
-                designName = '';
-                showDesignEmpty();
-                previewArt.hidden = true;
-                previewEmpty.hidden = false;
+                clearDesignSelection();
+                designInput.click();
             });
         }
 
+        const removeBtn = $('#design-remove');
+        if (removeBtn) {
+            bind(removeBtn, 'click', clearDesignSelection);
+        }
+
+        let isSubmittingCustom = false;
         bind(submitBtn, 'click', async () => {
+            if (isSubmittingCustom) return;
             if (!Auth.user) {
                 location.href = baseUrl('login.php?next=' + encodeURIComponent('custom/studio.php'));
                 return;
             }
-            if (!designData) {
+            if (!designData || !designFileObj) {
                 toast('Unggah berkas desain terlebih dahulu.', 'error');
                 designInput.focus();
                 return;
@@ -1694,9 +1713,14 @@ async function initCustomStudio() {
                 return;
             }
 
+            isSubmittingCustom = true;
+            const origLabel = submitBtn.textContent;
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Mengirim...';
+
             // Upload design file first
             const formData = new FormData();
-            formData.append('design', designInput.files[0]);
+            formData.append('design', designFileObj);
 
             try {
                 const uploadResponse = await Api.postForm('custom/upload-design.php', formData);
@@ -1722,6 +1746,9 @@ async function initCustomStudio() {
                 studioSetStep(4);
                 setTimeout(() => (location.href = baseUrl('custom/status.php?created=1')), 600);
             } catch (e) {
+                isSubmittingCustom = false;
+                submitBtn.disabled = false;
+                submitBtn.textContent = origLabel;
                 toast(e.message || 'Gagal mengirim permintaan custom.', 'error');
             }
         });
@@ -1768,9 +1795,9 @@ async function initCustomStatus() {
 
             root.innerHTML = requests
                 .map(r => {
-                    const preview = r.design_file_path
+                    const preview = (r.has_design || r.design_file_path)
                         ? `<img src="${apiUrl('custom/file.php?id=' + encodeURIComponent(r.id))}" alt="Desain ${escapeHtml(r.design_file_name || r.code || r.id)}">`
-                        : `<div class="design-placeholder"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3a9 9 0 0 0 0 18 2 2 0 0 0 1.6-3.2 2 2 0 0 1 1.6-3.2H18a3 3 0 0 0 3-3 9 9 0 0 0-9-8.6Z"/></svg><span>${escapeHtml(r.design_file_path || 'Desain tersimpan')}</span></div>`;
+                        : `<div class="design-placeholder"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3a9 9 0 0 0 0 18 2 2 0 0 0 1.6-3.2 2 2 0 0 1 1.6-3.2H18a3 3 0 0 0 3-3 9 9 0 0 0-9-8.6Z"/></svg><span>${escapeHtml(r.design_file_name || 'Desain tersimpan')}</span></div>`;
 
                     let actionHtml = '';
                     if (r.status === 'approved') {
@@ -1831,9 +1858,13 @@ async function initCustomStatus() {
                         approvedRequests.forEach(r => {
                             const select = root.querySelector(`[data-request-rate="${r.id}"]`);
                             if (select) {
-                                select.innerHTML = rates.map(rate =>
-                                    `<option value="${rate.id}">${rate.area} — ${rate.service_name} (${formatPrice(rate.fee)})</option>`
-                                ).join('');
+                                select.innerHTML = '';
+                                rates.forEach(rate => {
+                                    const opt = document.createElement('option');
+                                    opt.value = String(rate.id);
+                                    opt.textContent = `${rate.area} — ${rate.service_name} (${formatPrice(rate.fee)})`;
+                                    select.appendChild(opt);
+                                });
                             }
                         });
                     }
@@ -1861,14 +1892,16 @@ async function initCustomStatus() {
         }
 
         const declineBtn = e.target.closest('[data-decline]');
-        if (declineBtn) {
+        if (declineBtn && !declineBtn.disabled) {
             if (!confirm('Tolak penawaran harga ini? Request tidak akan diproses.')) return;
+            declineBtn.disabled = true;
             try {
                 const res = await Api.post('custom/action.php', { request_id: declineBtn.dataset.decline, action: 'decline' });
                 if (!res.success) throw new Error(res.message);
                 toast('Penawaran ditolak.');
                 render();
             } catch (err) {
+                declineBtn.disabled = false;
                 toast(err.message || 'Gagal menolak penawaran.', 'error');
             }
             return;
@@ -1880,6 +1913,7 @@ async function initCustomStatus() {
             const input = root.querySelector(`[data-revision-file="${id}"]`);
             if (!input || !input.files[0]) return;
 
+            revisionBtn.disabled = true;
             const formData = new FormData();
             formData.append('design', input.files[0]);
             formData.append('request_id', id);
@@ -1890,6 +1924,7 @@ async function initCustomStatus() {
                 toast('Desain revisi terkirim.');
                 render();
             } catch (err) {
+                revisionBtn.disabled = false;
                 toast(err.message, 'error');
             }
         }
@@ -1910,11 +1945,6 @@ function initAuthForms() {
     const $login = jQuery('#login-form');
     if ($login.length) {
         const $error = jQuery('#login-error');
-        jQuery('[data-demo-login]').on('click', function () {
-            const admin = jQuery(this).data('demoLogin') === 'admin';
-            jQuery('#login-email').val(admin ? 'admin@merchverse.com' : 'buyer@merchverse.com');
-            jQuery('#login-password').val(admin ? 'Admin#MerchVerse26' : 'Buyer#MerchVerse26');
-        });
 
         $login.on('submit', async (e) => {
             e.preventDefault();
@@ -1923,11 +1953,10 @@ function initAuthForms() {
             try {
                 const user = await Auth.login(email, password);
                 const next = new URLSearchParams(location.search).get('next');
-                const dest = next
-                    ? baseUrl(next)
-                    : user.role === 'admin'
+                const dest = safeNextUrl(next)
+                    || (user.role === 'admin'
                         ? baseUrl('admin/dashboard.php')
-                        : baseUrl('index.php');
+                        : baseUrl('index.php'));
                 toast(`Selamat datang, ${user.full_name || user.username}.`);
                 setTimeout(() => (location.href = dest), 400);
             } catch (err) {
@@ -1990,27 +2019,42 @@ async function initProfile() {
 
         const name = $('#profile-name').value.trim();
         const email = $('#profile-email').value.trim();
+        const currentPasswordInput = $('#profile-current-password');
+        const currentPassword = currentPasswordInput ? currentPasswordInput.value : '';
 
-        if (name.length < 2) {
+        if (name.length < 2 || name.length > 100) {
             $error.hidden = false;
-            $error.textContent = 'Nama minimal 2 karakter.';
+            $error.textContent = 'Nama harus 2–100 karakter.';
             return;
         }
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 190) {
             $error.hidden = false;
             $error.textContent = 'Format email tidak valid.';
             return;
         }
+        if (Auth.user && email.toLowerCase() !== String(Auth.user.email || '').toLowerCase() && !currentPassword) {
+            $error.hidden = false;
+            $error.textContent = 'Masukkan password saat ini untuk mengganti email.';
+            if (currentPasswordInput) currentPasswordInput.focus();
+            return;
+        }
 
+        const submitBtn = form.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = true;
         try {
-            const res = await Api.post('auth/profile.php', { name, email });
+            const payload = { name, email };
+            if (currentPassword) payload.current_password = currentPassword;
+            const res = await Api.put('auth/profile.php', payload);
             if (!res.success) throw new Error(res.message);
             Auth.user = { ...Auth.user, ...res.data };
+            if (currentPasswordInput) currentPasswordInput.value = '';
             $success.hidden = false;
             $success.textContent = res.message || 'Profil berhasil diperbarui.';
         } catch (err) {
             $error.hidden = false;
             $error.textContent = err.message || 'Gagal memperbarui profil.';
+        } finally {
+            if (submitBtn) submitBtn.disabled = false;
         }
     });
 
@@ -2022,8 +2066,8 @@ async function initProfile() {
             const newPass = $('#new-password').value;
             const confirm = $('#confirm-new-password').value;
 
-            if (newPass.length < 8) {
-                toast('Password baru minimal 8 karakter.', 'error');
+            if (newPass.length < 8 || newPass.length > 128) {
+                toast('Password baru harus 8–128 karakter.', 'error');
                 return;
             }
             if (newPass !== confirm) {
@@ -2031,13 +2075,21 @@ async function initProfile() {
                 return;
             }
 
+            const submitBtn = passwordForm.querySelector('button[type="submit"]');
+            if (submitBtn) submitBtn.disabled = true;
             try {
-                const res = await Api.post('auth/password.php', { current_password: current, new_password: newPass, confirm_password: confirm });
+                const res = await Api.put('auth/password.php', { current_password: current, new_password: newPass, confirm_password: confirm });
                 if (!res.success) throw new Error(res.message);
+                if (res.data?.csrf_token) {
+                    const meta = document.querySelector('meta[name="csrf-token"]');
+                    if (meta) meta.content = res.data.csrf_token;
+                }
                 passwordForm.reset();
                 toast('Password berhasil diubah.');
             } catch (err) {
                 toast(err.message || 'Gagal mengubah password.', 'error');
+            } finally {
+                if (submitBtn) submitBtn.disabled = false;
             }
         });
     }

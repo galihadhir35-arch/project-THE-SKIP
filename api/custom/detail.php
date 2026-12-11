@@ -21,7 +21,8 @@ try {
 
     $stmt = $pdo->prepare("
         SELECT cr.id, cr.code, cr.user_id, cr.product_id, cr.size, cr.color, cr.quantity,
-               cr.design_file_path, cr.design_notes, cr.status,
+               IF(cr.design_file_path IS NOT NULL AND cr.design_file_path != '', 1, 0) AS has_design,
+               cr.design_file_name, cr.design_notes, cr.status,
                cr.quoted_unit_price, cr.admin_note,
                cr.created_at, cr.updated_at,
                p.name AS product_name, p.cover_image AS product_cover, p.base_price,
