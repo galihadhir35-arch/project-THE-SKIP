@@ -1,11 +1,13 @@
 # Kredensial lokal - jangan di-commit (salin dari config.example.php)
 /config.php
+.env
 
 # Berkas unggahan pengguna
 /storage/designs/
 /storage/payment-proofs/
 /storage/payments/
 /storage/custom/
+/assets/images/products/product-*.jpg
 
 # Catatan kerja / laporan internal (bukan bagian dari aplikasi)
 /repair_plan.md
