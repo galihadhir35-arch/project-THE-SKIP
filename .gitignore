@@ -7,6 +7,11 @@
 /storage/payments/
 /storage/custom/
 
+# Catatan kerja / laporan internal (bukan bagian dari aplikasi)
+/repair_plan.md
+/point.md
+/AUDIT_REPORT.md
+
 # Sisa editor / backup
 *.backup
 *.log

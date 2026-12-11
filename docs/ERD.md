@@ -1,6 +1,6 @@
 # ERD — MerchVerse Database
 
-Sumber kebenaran: `database/schema.sql` (11 tabel). View dan stored procedure tidak digambar sebagai entitas.
+Sumber kebenaran: `database/schema.sql` (12 tabel). View dan stored procedure tidak digambar sebagai entitas.
 
 ## Diagram (Mermaid)
 
@@ -30,6 +30,13 @@ erDiagram
     orders ||--o{ order_items : "berisi"
     orders ||--o{ payments : "memiliki"
     orders ||--o{ order_status_history : "memiliki"
+
+    login_attempts {
+        BIGINT_UNSIGNED id PK
+        VARCHAR(191) attempt_key
+        VARCHAR(45) ip_address
+        INT_UNSIGNED attempted_at
+    }
 
     users {
         VARCHAR(36) id PK
@@ -339,6 +346,14 @@ erDiagram
 | note | TEXT | NULL | Catatan |
 | created_at | TIMESTAMP | NOT NULL, DEFAULT CURRENT_TIMESTAMP | Waktu dibuat |
 
+### login_attempts
+| Kolom | Tipe | Constraint | Keterangan |
+|---|---|---|---|
+| id | BIGINT UNSIGNED | PK, AUTO_INCREMENT | ID baris percobaan |
+| attempt_key | VARCHAR(191) | NOT NULL, INDEX (attempt_key, attempted_at) | Kunci pembatas (mis. `login_ip:`, `login_pair:`, `login_email:`) |
+| ip_address | VARCHAR(45) | NOT NULL | Alamat IP klien |
+| attempted_at | INT UNSIGNED | NOT NULL, INDEX | Waktu percobaan (epoch detik) |
+
 ## Ringkasan Relasi
 
 | Tabel Induk | Tabel Anak | Kolom FK | Kardinalitas | ON DELETE |
@@ -368,14 +383,9 @@ erDiagram
 3. `orders.custom_request_id` bersifat UNIQUE, sehingga satu custom request hanya dapat dikonversi menjadi satu order (1:1).
 4. `payments.order_id` bersifat UNIQUE, sehingga satu order memiliki tepat satu pembayaran (1:1).
 5. Penghapusan produk dibatasi (`ON DELETE RESTRICT`) pada `products` dari `categories` dan `custom_requests` untuk menjaga integritas referensi.
+6. `login_attempts` berdiri sendiri tanpa foreign key karena kuncinya berupa string (IP/email ter-hash), bukan ID pengguna; baris lama dibersihkan otomatis setelah 24 jam.
 
 ## Catatan
 
 - Relasi `users` ke `products` tidak ada FK langsung di `schema.sql` (produk tidak memiliki kolom `created_by`), sehingga tidak digambar.
 - `quoted_unit_price` pada `custom_requests` didefinisikan `DEFAULT 0` dengan tipe `INT UNSIGNED` (nullable secara eksplisit di DDL).
-```
-
-Need fix INT_UNSIGNED typo. Let's edit that one. Also Mermaid: products->order_items relation via product_id, okay. Need ensure Mermaid valid. Let's save ERD.mmd separately (same diagram). Then try render.
-
-Also verification script count tables and FKs. Let's do powershell grep count.<|end|><|start|>Assistant to=bash<|channel|>analysis <|constrain|>xml<|message|><rfl:parameter name="command">
-cd C:\xampp\htdocs\merchverse; mkdir -p docs; echo ok

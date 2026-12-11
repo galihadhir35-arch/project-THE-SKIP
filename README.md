@@ -37,7 +37,7 @@ Full-stack web application untuk toko merchandise resmi band **THE SKIP** dengan
 |--------|-----------|
 | **Backend** | PHP 8.x Native (tanpa framework), PDO MySQL |
 | **Database** | MySQL/MariaDB 10.4+ (InnoDB, utf8mb4) |
-| **Frontend** | Bootstrap 5.3 (CDN), CSS Custom Design System |
+| **Frontend** | Bootstrap 5.3.3 (CDN: grid `container/row/col-*`, `form-control`, dropdown, modal, utilitas responsif), CSS Custom Design System |
 | **Interaksi** | jQuery 3.7.1 (CDN), Vanilla JS modular (app.js, admin.js) |
 | **Autentikasi** | Session-based, `password_hash()`/`password_verify()`, CSRF tokens |
 | **File Upload** | Validasi MIME (finfo), ekstensi, ukuran max 5MB, nama file random |
@@ -81,7 +81,10 @@ cp config.example.php config.php
 
 ### C. Jalankan Aplikasi
 
-**Opsi 1 — PHP Built-in Server (Development)**
+**Opsi 1 — PHP Built-in Server (hanya untuk uji cepat)**
+
+> ⚠️ Server bawaan PHP tidak membaca `.htaccess`, sehingga `database/`, `docs/`, `.git`, dan `storage/` dapat diakses lewat URL. Jangan dipakai untuk demo publik atau hosting. Gunakan Apache (XAMPP) dengan `AllowOverride All`.
+
 ```bash
 cd merchverse
 php -S localhost:8000
@@ -108,14 +111,11 @@ Tambahkan `127.0.0.1 merchverse.local` ke `hosts` file.
 
 ---
 
-## 5. Akun Demo (Setelah Seed)
+## 5. Akun Awal (Setelah Seed)
 
-| Peran | Email | Password |
-|-------|-------|----------|
-| **Pembeli** | `buyer@merchverse.com` | `Buyer#MerchVerse26` |
-| **Admin** | `admin@merchverse.com` | `Admin#MerchVerse26` |
+Seed menyediakan dua akun awal (satu pembeli dan satu admin) dengan alamat email contoh di `database/seed.sql`. Segera ganti password akun bawaan setelah impor database, atau daftarkan akun baru melalui halaman Register.
 
-> Di halaman Login tersedia tombol "Isi akun pembeli/admin" untuk auto-fill.
+> Untuk keamanan, fitur tombol auto-fill akun demo telah dihapus dari halaman Login dan `assets/js/data.js` telah diarsipkan ke `docs/arsip/data.js`.
 
 ---
 
@@ -188,8 +188,9 @@ merchverse/
 │   ├─ orders/                  # list, detail
 │   └─ admin/                   # products, orders, custom-requests, payments, users, shipping (CRUD)
 ├─ database/
-│   ├─ schema.sql               # 11 tabel, FK, index, view, stored procedure
-│   └─ seed.sql                 # Data demo (produk, user, order)
+│   ├─ schema.sql               # 12 tabel, FK, index, view, stored procedure
+│   ├─ migrations/              # Skrip migrasi skema & stored procedure
+│   └─ seed.sql                 # Data awal (produk, user, order)
 ├─ assets/
 │   ├─ css/style.css            # Design system lengkap (tokens, components, responsive)
 │   ├─ js/
@@ -202,7 +203,7 @@ merchverse/
 │   └─ payment-proofs/          # Bukti pembayaran
 ├─ PRD_MerchVerse.md            # Product Requirements Document
 ├─ AUDIT_MATRIX.md              # Gap analysis prototype vs full backend
-├─ TEST_CHECKLIST.md            # 32 skenario pengujian
+├─ TEST_CHECKLIST.md            # 58 skenario pengujian (hasil diisi manual)
 ├─ docs/arsip/LAPORAN_AKHIR_pra-UTS.md  # Arsip laporan pra-UTS
 └─ README.md                    # File ini
 ```
@@ -274,6 +275,7 @@ ERD dan kamus data: [docs/ERD.md](docs/ERD.md)
 | `order_status_history` | Timeline status pesanan |
 | `payments` | Bukti pembayaran simulasi, status verifikasi |
 | `custom_requests` | Permintaan custom merch, status review, harga final |
+| `login_attempts` | Pencatatan percobaan login gagal untuk rate-limit & lockout |
 
 **Views**: `v_order_detail` (pesanan lengkap + item + pembayaran + history)
 **Stored Procedures**: `sp_create_order` (transaksi + lock stok), `sp_update_order_status` (validasi transisi status)
@@ -288,14 +290,16 @@ Dokumentasi lengkap endpoint API dan contoh request/response ada di [docs/API.md
 
 ## 12. Pengujian
 
-Lihat `TEST_CHECKLIST.md` untuk 32 skenario pengujian lengkap:
-- Autentikasi & RBAC (6 skenario)
-- Katalog & Produk (4 skenario)
-- Keranjang & Checkout (5 skenario)
-- Pembayaran & Verifikasi (4 skenario)
-- Custom Merch Studio (5 skenario)
-- Panel Admin (6 skenario)
-- Keamanan & Edge Cases (2 skenario)
+Lihat `TEST_CHECKLIST.md` untuk 58 skenario pengujian manual (kolom hasil, status, dan bukti diisi setelah diuji):
+- Autentikasi & Sesi (10 skenario)
+- Katalog (4 skenario)
+- Keranjang (5 skenario)
+- Checkout (5 skenario)
+- Custom Merch Studio (8 skenario)
+- Panel Admin (8 skenario)
+- Alur & Status Pesanan (3 skenario)
+- Responsivitas (5 skenario)
+- Keamanan & Integrasi (10 skenario)
 
 Jalankan manual testing dengan mengikuti alur demo di bagian 6.
 

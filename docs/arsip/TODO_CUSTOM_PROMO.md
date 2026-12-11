@@ -1,4 +1,4 @@
-TODO: Promosi Custom Merch Studio (tanpa mengubah logika bisnis / struktur data / id-class JS)
+TODO: Promosi Custom Merch Studio (arsip checklist — item UI sudah diimplementasikan)
 
 1. index.php — Hero: dua CTA bobot sama (btn--promo "Lihat koleksi", btn--primary "Mulai custom merch").
 2. index.php — Pindahkan .custom-feature tepat setelah hero; latar --color-dark, padding lebih besar, CTA "Buka Custom Studio", visual mockup custom-base.svg + custom-base-hoodie.svg, 3 poin sistem.

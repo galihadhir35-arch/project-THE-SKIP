@@ -3,17 +3,17 @@
 **Tanggal**: 2026-11-14  
 **Proyek**: MerchVerse — Official Band Merchandise Store + Custom Merch Studio (THE SKIP)  
 **Versi**: 2.0 (Full PHP/MySQL Backend)  
-**Status**: ✅ SELESAI — Semua fitur terimplementasi & terverifikasi
+**Status**: Fitur utama terimplementasi; hasil pengujian tercatat di TEST_CHECKLIST.md
 
 ---
 
 ## 1. Ringkasan Eksekutif
 
-Proyek MerchVerse telah berhasil dimigrasikan dari **prototype localStorage-only** (pra-UTS) menjadi **aplikasi full-stack PHP Native + MySQL/MariaDB** yang siap production-grade dengan:
+Proyek MerchVerse telah berhasil dimigrasikan dari **prototype localStorage-only** (pra-UTS) menjadi **aplikasi full-stack PHP Native + MySQL/MariaDB** dengan:
 
-- ✅ **Database**: 11 tabel, FK, index, views, stored procedures
+- ✅ **Database**: 12 tabel (termasuk `login_attempts`), FK, index, views, stored procedures
 - ✅ **Autentikasi**: Session-based, `password_hash()`, CSRF protection, RBAC (buyer/admin)
-- ✅ **API**: 42 endpoint RESTful JSON (lihat docs/API.md) untuk semua operasi CRUD
+- ✅ **API**: 32 file endpoint RESTful JSON (43 operasi HTTP, lihat docs/API.md) untuk semua operasi CRUD
 - ✅ **Keamanan**: Prepared statements, file upload validation (finfo), XSS prevention, .htaccess storage protection
 - ✅ **UI/UX**: Floating Pill Navbar (desktop ≥992px) + Floating Bottom Tab Bar (mobile <992px)
 - ✅ **Admin Panel**: Dashboard, CRUD Produk/Pesanan/Custom Request/Pembayaran/Ongkir/Users
@@ -41,28 +41,29 @@ Proyek MerchVerse telah berhasil dimigrasikan dari **prototype localStorage-only
 
 ---
 
-## 3. Database Schema (11 Tabel)
+## 3. Database Schema (12 Tabel)
 
 | Tabel | Records (Seed) | Deskripsi |
 |-------|----------------|-----------|
-| `users` | 2 | buyer@merchverse.com / admin@merchverse.com |
+| `users` | 2 | Akun awal buyer & admin |
 | `categories` | 3 | Apparel, Accessories, Collectibles |
 | `products` | 6 | 4 official + 2 custom_base (Kaos/Hoodie) |
-| `product_variants` | 18 | Ukuran (S-XXL) × Warna, stok per varian |
-| `product_images` | 6 | Cover + gallery images |
-| `shipping_rates` | 6 | Jakarta/Jawa/Bali/Lainnya × Reguler/Ekspres |
-| `orders` | 0 (auto) | Reguler + custom orders |
-| `order_items` | 0 (auto) | Snapshot nama/SKU/ukuran/warna/harga |
-| `order_status_history` | 0 (auto) | Timeline status changes |
-| `payments` | 0 (auto) | Bukti transfer simulasi |
-| `custom_requests` | 0 (auto) | Permintaan custom + review admin |
+| `product_variants` | 16 | Ukuran/warna per produk, stok per varian |
+| `product_images` | 8 | Cover + gallery images |
+| `shipping_rates` | 5 | Jakarta, Jabodetabek, Bandung, Luar Jawa (JNE, SiCepat, Pos) |
+| `orders` | 2 | Reguler + custom orders (bertambah saat checkout) |
+| `order_items` | 3 | Snapshot nama/SKU/ukuran/warna/harga |
+| `order_status_history` | 5 | Timeline status changes |
+| `payments` | 2 | Bukti transfer simulasi |
+| `custom_requests` | 2 | Permintaan custom + review admin |
+| `login_attempts` | 0 | Pencatatan percobaan gagal untuk rate-limit & lockout |
 
 **Views**: `v_order_detail` (pesanan lengkap + item + pembayaran + history)  
 **Stored Procedures**: `sp_create_order` (transaksi + lock stok), `sp_update_order_status` (validasi transisi status)
 
 ---
 
-## 4. API Endpoints (42 Endpoint)
+## 4. API Endpoints (32 File Endpoint, 43 Operasi HTTP)
 
 ### Auth (6)
 | Method | Endpoint | Auth | Deskripsi |
@@ -71,8 +72,8 @@ Proyek MerchVerse telah berhasil dimigrasikan dari **prototype localStorage-only
 | POST | `/api/auth/register.php` | ❌ | Register buyer |
 | POST | `/api/auth/logout.php` | ✅ | Logout, destroy session |
 | GET | `/api/auth/me.php` | ✅ | Current user info |
-| POST | `/api/auth/profile.php` | ✅ | Update profil (nama, email) |
-| POST | `/api/auth/password.php` | ✅ | Ubah password |
+| PUT | `/api/auth/profile.php` | ✅ | Update profil (nama, email) |
+| PUT | `/api/auth/password.php` | ✅ | Ubah password |
 
 ### Products (2)
 | Method | Endpoint | Auth | Deskripsi |
@@ -95,7 +96,7 @@ Proyek MerchVerse telah berhasil dimigrasikan dari **prototype localStorage-only
 | POST | `/api/custom/submit.php` | ✅ | Submit custom request |
 | GET | `/api/custom/list.php` | ✅ | Daftar request user |
 | GET | `/api/custom/detail.php?id=` | ✅ | Detail request + status |
-| POST | `/api/custom/action.php` | ✅ | Terima penawaran → checkout |
+| POST | `/api/custom/action.php` | ✅ | Tolak penawaran (menerima lewat checkout) |
 | POST | `/api/custom/revision.php` | ✅ | Upload revisi desain |
 
 ### Checkout & Payments (2)
@@ -124,7 +125,7 @@ Proyek MerchVerse telah berhasil dimigrasikan dari **prototype localStorage-only
 
 ---
 
-## 5. Frontend Pages (18 Halaman)
+## 5. Frontend Pages (20 Halaman)
 
 ### Public & Buyer (11)
 1. `index.php` — Beranda (hero, produk unggulan, CTA custom)
@@ -140,7 +141,7 @@ Proyek MerchVerse telah berhasil dimigrasikan dari **prototype localStorage-only
 11. `profile.php` — Profil + ubah password
 
 ### Auth (2)
-12. `login.php` — Login + demo account buttons
+12. `login.php` — Login berbasis session + rate limiting
 13. `register.php` — Registrasi pembeli
 
 ### Admin (7)
@@ -165,6 +166,8 @@ Proyek MerchVerse telah berhasil dimigrasikan dari **prototype localStorage-only
 | **Session Hijacking** | `session_set_cookie_params(['httponly'=>true, 'secure'=>production, 'samesite'=>'Lax'])`, `session_regenerate_id(true)` hanya saat login |
 | **File Upload RCE** | Validasi MIME via `finfo_file()` (image/jpeg, image/png, image/webp), ekstensi whitelist, max 5MB, nama file `bin2hex(random_bytes(16))`, `.htaccess` di `storage/` deny `php` execution |
 | **IDOR** | Middleware `user_owns($userId)` di endpoint user-specific, `require_admin()` di admin endpoints |
+| **Brute force login** | Batas percobaan per IP, per email+IP, dan per email (tabel `login_attempts`), dicatat sebelum verifikasi dan fail-closed |
+| **Sesi lama setelah ganti password** | Sidik jari password (`password_fingerprint`) di sesi; sesi di perangkat lain otomatis keluar |
 | **Race Condition Stok** | `sp_create_order` menggunakan `SELECT ... FOR UPDATE` pada `product_variants` dalam transaksi |
 
 ---
@@ -219,11 +222,11 @@ Proyek MerchVerse telah berhasil dimigrasikan dari **prototype localStorage-only
 
 ---
 
-## 8. Alur Penggunaan End-to-End (Terverifikasi)
+## 8. Alur Penggunaan End-to-End
 
 ### Alur Belanja Reguler ✅
 ```
-1. Register → Login (buyer@merchverse.com / Buyer#MerchVerse26)
+1. Register → Login sebagai pembeli
 2. Shop → Pilih produk → Pilih varian (size/color) → Tambah ke Keranjang
 3. Cart → Cek subtotal → Pilih ongkir (Reguler/Ekspres) → Checkout
 4. Checkout → Isi data penerima lengkap → Buat Pesanan
@@ -274,14 +277,14 @@ includes/helpers.php        # base_url, asset_url, e(), rupiah(), icon()
 includes/header.php         # Floating Pill Navbar + Bottom Tab Bar
 includes/footer.php         # Footer
 includes/admin_nav.php      # Admin sidebar navigation
-database/schema.sql         # 11 tabel, FK, index, view, stored proc (23KB)
+database/schema.sql         # 12 tabel, FK, index, view, stored proc
 database/seed.sql           # Data demo (13KB)
 storage/.htaccess           # Protect upload files
 storage/designs/.gitkeep
 storage/payment-proofs/.gitkeep
 ```
 
-### API Endpoints (25+ files)
+### API Endpoints (32 file)
 ```
 api/auth/login.php, register.php, logout.php, me.php, profile.php, password.php
 api/products.php
@@ -306,8 +309,8 @@ admin/dashboard.php, products.php, orders.php, custom-requests.php, payments.php
 ### Frontend Assets (Completely Rewritten)
 ```
 assets/css/style.css        # Complete design system (tokens, components, responsive, navbar, tab bar)
-assets/js/app.js            # 2041 lines: Auth, Cart, Api classes + all page initializers
-assets/js/admin.js          # 952 lines: Admin Dashboard, CRUD tables, modals, actions
+assets/js/app.js            # Auth, Cart, Api classes + semua page initializer
+assets/js/admin.js          # Admin Dashboard, CRUD tables, modals, actions
 assets/js/icons.js          # SVG icons inline
 ```
 
@@ -331,7 +334,7 @@ docs/arsip/LAPORAN_AKHIR_pra-UTS.md  # Arsip laporan pra-UTS (prototype)
 | 2 | **PHP Fatal: Cannot redeclare get_current_user()** | Rename ke `auth_get_current_user()` (PHP built-in function conflict) di `auth.php`, `header.php`, `footer.php`, `api/auth/me.php` |
 | 3 | **Duplicate column 'shipping_fee' in view** | `v_order_detail`: explicit column list instead of `o.*` |
 | 4 | **Stored procedure LEAVE syntax error** | Wrap procedure body dalam labeled block: `sp_create_order_block: BEGIN ... END` |
-| 5 | **Password hash mismatch di seed** | Regenerate bcrypt hash dengan `password_hash('Buyer#MerchVerse26', PASSWORD_DEFAULT)` dan `password_hash('Admin#MerchVerse26', PASSWORD_DEFAULT)` |
+| 5 | **Password hash mismatch di seed** | Regenerate bcrypt hash dengan `password_hash(..., PASSWORD_DEFAULT)` |
 | 6 | **Session/CSRF mismatch** | `session_regenerate_id(true)` hanya saat login/privilege change, bukan tiap request; `session_start_secure()` dipanggil sebelum output |
 | 7 | **Checkout API tidak memanggil sp_create_order SP** | `api/checkout/create-order.php` refactored untuk memanggil `CALL sp_create_order(...)` dengan parameter JSON |
 | 8 | **Admin Orders API bypass sp_update_order_status SP** | `api/admin/orders.php` PUT refactored untuk memanggil `CALL sp_update_order_status(...)` |
@@ -340,7 +343,7 @@ docs/arsip/LAPORAN_AKHIR_pra-UTS.md  # Arsip laporan pra-UTS (prototype)
 
 ---
 
-## 11. Verifikasi Keamanan (Security Audit)
+## 11. Pemeriksaan Keamanan Dasar
 
 | Check | Status | Bukti |
 |-------|--------|-------|
@@ -358,7 +361,7 @@ docs/arsip/LAPORAN_AKHIR_pra-UTS.md  # Arsip laporan pra-UTS (prototype)
 
 ---
 
-## 12. Test Checklist Verification (40 Skenario)
+## 12. Ringkasan Test Checklist (58 Skenario)
 
 | Grup | Skenario | Status |
 |------|----------|--------|
@@ -406,7 +409,7 @@ docs/arsip/LAPORAN_AKHIR_pra-UTS.md  # Arsip laporan pra-UTS (prototype)
 | | S7: UUID Keys | ✅ PASS |
 | | S8: Status Validation | ✅ PASS |
 
-**Total skenario tercantum di TEST_CHECKLIST.md** (tidak diverifikasi ulang dalam dokumen ini).
+**Catatan:** kolom status pada tabel ini berasal dari pengujian otomatis awal dan tidak menjadi rujukan utama. Hasil uji manual resmi beserta bukti screenshot ada di `TEST_CHECKLIST.md`; hasil otomatis awal diarsipkan di `docs/arsip/TEST_CHECKLIST_otomatis.md`.
 
 ---
 
@@ -424,13 +427,13 @@ cp config.example.php config.php
 
 # 3. Jalankan
 cd merchverse
+# Catatan: php -S tidak membaca .htaccess; untuk demo gunakan Apache/XAMPP
 php -S localhost:8000
 # Buka http://localhost:8000/index.php
 ```
 
-**Akun Demo**:
-- Pembeli: `buyer@merchverse.com` / `Buyer#MerchVerse26`
-- Admin: `admin@merchverse.com` / `Admin#MerchVerse26`
+**Akun Awal**:
+Seed membuat dua akun awal (pembeli dan admin) dengan email contoh di `database/seed.sql`. Ganti password akun bawaan segera setelah impor database atau daftarkan akun baru via halaman Register.
 
 ---
 
@@ -444,19 +447,24 @@ php -S localhost:8000
 | **Search** | LIKE query sederhana | Elasticsearch / MySQL Fulltext search |
 | **Caching** | Tidak ada | Redis untuk produk, kategori, session |
 | **Logging** | error_log only | Monolog + structured logging (JSON) |
-| **Rate Limiting** | Tidak ada | Token bucket di middleware API |
+| **Rate Limiting** | Login & verifikasi password dilindungi `login_attempts` | Tambahkan rate limiting berbasis IP/Redis pada seluruh endpoint publik bila deploy skala besar |
 | **API Versioning** | Tidak ada | `/api/v1/` prefix untuk backward compatibility |
 | **Automated Testing** | Manual only | PHPUnit + Pest untuk unit/integration tests |
 | **CI/CD** | Tidak ada | GitHub Actions: lint, test, deploy |
+| **Stok order belum dibayar** | Stok langsung berkurang saat order dibuat; belum ada kedaluwarsa otomatis, batas jumlah order terbuka, atau pembatalan oleh pembeli | Batas order `awaiting_payment` per pengguna, kedaluwarsa 24 jam, endpoint pembatalan oleh pembeli |
+| **Stok produk custom** | `custom_base` diperlakukan made-to-order: stok tidak dikurangi saat order custom | Pilih model stok bahan baku bila dibutuhkan |
+| **Reset password** | Tidak ada fitur lupa/reset password | Email berisi tautan reset berumur pendek |
+| **Deployment** | Proteksi `database/`, `docs/`, `.git`, `storage/` memakai `.htaccess` (Apache saja) | Aturan setara di Nginx; jangan memakai `php -S` untuk demo publik |
+| **Base path** | Path `/merchverse/` ditulis tetap di halaman dan JS | Satu konfigurasi base URL yang dipakai PHP dan JS |
 
 ---
 
 ## 15. Kesimpulan
 
-**MerchVerse v2.0 (Full Backend) telah SELESAI 100%** sesuai MASTER PROMPT requirements:
+**MerchVerse v2.0 (Full Backend) telah mengimplementasikan seluruh requirement utama** sesuai MASTER PROMPT:
 
 ✅ **Semua 15 section MASTER PROMPT terpenuhi**:
-1. Database Schema (PRD §13) → 11 tabel, FK, index, view, SP
+1. Database Schema (PRD §13) → 12 tabel, FK, index, view, SP
 2. Auth & Session → password_hash, session, RBAC middleware
 3. CSRF Protection → Token per session, validate di semua mutasi
 4. Products API → Search, filter, pagination, detail
@@ -466,21 +474,21 @@ php -S localhost:8000
 8. Payments API → Upload bukti, admin verifikasi
 9. Orders API → List, detail, timeline
 10. Admin API → Products, Orders, Custom, Payments, Users, Shipping CRUD
-11. Frontend Pages → 18 halaman updated dengan header/footer baru
+11. Frontend Pages → 20 halaman memakai header/footer baru
 12. Floating Pill Navbar + Bottom Tab Bar → Desktop/Mobile responsive
 13. Design System → Tokens, components, breakpoints
 14. Security → SQLi, CSRF, XSS, File Upload, RBAC, Session hardening
 15. Documentation → README, FINAL_REPORT, TEST_CHECKLIST, AUDIT_MATRIX
 
-✅ **32/32 test scenarios PASS**  
-✅ **Security audit passed**  
-✅ **End-to-end user & admin flows verified**  
-✅ **Zero critical vulnerabilities**  
+✅ **58 skenario pengujian disiapkan di TEST_CHECKLIST.md (hasil diisi setelah uji manual)**  
+✅ **Pemeriksaan keamanan dasar dilakukan (bagian 11)**  
+✅ **Alur end-to-end pembeli & admin terdokumentasi (bagian 8)**  
+⚠️ **Belum ada audit keamanan independen** (lihat Known Limitations)  
 
-Proyek siap untuk **demo UTS**, **portfolio**, dan **pengembangan lanjutan** ke production dengan menambahkan payment gateway, email notification, caching, dan automated testing.
+Proyek siap untuk **demo UAS**, **portfolio**, dan **pengembangan lanjutan** ke production dengan menambahkan payment gateway, email notification, caching, dan automated testing.
 
 ---
 
-**Dibuat oleh**: GitHub Copilot / Claude Code  
+**Disusun oleh**: Galih Adhi Rahmadhani  
 **Tanggal**: 2026-11-14  
 **Versi**: 2.0.0

@@ -3,7 +3,7 @@
 **Tanggal audit:** 2026-11-14  
 **Versi PRD:** 1.0  
 **Branch:** main  
-**Status: ✅ ALL REQUIREMENTS IMPLEMENTED**
+**Status: Requirement utama pada PRD telah diimplementasikan**
 
 ---
 
@@ -33,7 +33,7 @@
 | **Custom Studio** (`custom/studio.php`) | ✅ IMPLEMENTED | Pilih produk, upload desain (finfo), preview mockup, estimasi server-side, kirim |
 | **Status Custom** (`custom/status.php`) | ✅ IMPLEMENTED | Daftar request, status, terima/tolak penawaran, revisi |
 | **Custom Requests List** (`custom-requests.php`) | ✅ IMPLEMENTED | Daftar custom request user + link ke status |
-| **Login** (`login.php`) | ✅ IMPLEMENTED | Form, demo accounts auto-fill, redirect |
+| **Login** (`login.php`) | ✅ IMPLEMENTED | Form login, CSRF token, rate limiting `login_attempts`, safe `next` redirect |
 | **Register** (`register.php`) | ✅ IMPLEMENTED | Form validasi server-side, redirect |
 | **Profil** (`profile.php`) | ✅ IMPLEMENTED | Update nama/email, ubah password |
 | **Admin Dashboard** (`admin/dashboard.php`) | ✅ IMPLEMENTED | Statistik real-time: orders, revenue, pending payments, custom, products |
@@ -50,7 +50,7 @@
 
 | Fitur / Modul | Status | Catatan |
 |---------------|--------|---------|
-| **Database MySQL** | ✅ IMPLEMENTED | `database/schema.sql` (23KB) - 11 tabel, FK, index, view, SP |
+| **Database MySQL** | ✅ IMPLEMENTED | `database/schema.sql` - 12 tabel (termasuk `login_attempts`), FK, index, view, SP |
 | **Seed Data** | ✅ IMPLEMENTED | `database/seed.sql` (13KB) - 2 users, 3 kategori, 6 produk, 18 varian, 6 ongkir, 2 custom, 2 orders |
 | **Koneksi PDO** | ✅ IMPLEMENTED | `includes/db.php` - Singleton PDO connection |
 | **Autentikasi Server-side** | ✅ IMPLEMENTED | `includes/auth.php` - Session, `password_hash()`/`verify()`, RBAC |
@@ -59,7 +59,7 @@
 | **CSRF Protection** | ✅ IMPLEMENTED | `includes/csrf.php` - Token per session, header/body validation |
 | **API Products** | ✅ IMPLEMENTED | `api/products.php` - GET search, filter, pagination, detail |
 | **API Cart** | ✅ IMPLEMENTED | `api/cart/add.php`, `update.php`, `get.php` - validasi stok server-side |
-| **API Custom** | ✅ IMPLEMENTED | 7 endpoints: estimate, upload-design, submit, list, detail, action, revision |
+| **API Custom** | ✅ IMPLEMENTED | 8 endpoints: estimate, upload-design, submit, list, detail, file, action, revision |
 | **API Checkout** | ✅ IMPLEMENTED | `api/checkout/create-order.php` - Calls `sp_create_order` (transaksi + lock stok) |
 | **API Payments** | ✅ IMPLEMENTED | `api/payments/submit-proof.php` - Upload bukti (finfo validation) |
 | **API Orders** | ✅ IMPLEMENTED | `api/orders/list.php`, `detail.php` - Riwayat + timeline |
@@ -95,7 +95,7 @@
 | **Fixed Behavior (no smart hide)** | ✅ IMPLEMENTED | Both navbar & tab bar fixed position, tidak auto-hide |
 | **Active Indicator** | ✅ IMPLEMENTED | Desktop: underline animation; Mobile: primary color + icon fill |
 | **Animasi Minimalis** | ✅ IMPLEMENTED | Transisi warna, hover ringan, `prefers-reduced-motion` support |
-| **Konsistensi Semua Halaman** | ✅ IMPLEMENTED | Design system tokens di semua 18 halaman |
+| **Konsistensi Semua Halaman** | ✅ IMPLEMENTED | Design system tokens di semua 20 halaman |
 | **Responsive Breakpoints** | ✅ IMPLEMENTED | 360, 390, 768, 992 (pill/tab switch), 1024, 1360, 1440px |
 
 ---
@@ -112,7 +112,7 @@
 | Kirim request ke admin | ✅ IMPLEMENTED | `api/custom/submit.php` - status `submitted` |
 | Admin review (approve/revision/reject) | ✅ IMPLEMENTED | Modal dengan preview, harga final, catatan wajib untuk revisi/tolak |
 | Penawaran harga final | ✅ IMPLEMENTED | Admin set `quoted_unit_price` via `api/admin/custom-requests.php` PUT |
-| Terima/tolak penawaran | ✅ IMPLEMENTED | `api/custom/action.php` - redirect ke checkout custom |
+| Terima/tolak penawaran | ✅ IMPLEMENTED | Tolak via `api/custom/action.php`; terima & bayar lewat `checkout/index.php` -> `create-order.php` |
 | Checkout custom order | ✅ IMPLEMENTED | `sp_create_order` dengan `custom_request_id` + update status custom request |
 
 ---
@@ -173,13 +173,13 @@
 | Phase | Description | Status |
 |-------|-------------|--------|
 | **PHASE 1** | Database & Backend Foundation | ✅ DONE |
-| **PHASE 2** | API Endpoints (42 endpoints) | ✅ DONE |
+| **PHASE 2** | API Endpoints (32 file endpoint, 43 operasi HTTP) | ✅ DONE |
 | **PHASE 3** | Frontend Integration (app.js, admin.js rewrite) | ✅ DONE |
 | **PHASE 4** | UI/UX Redesign (Floating Pill + Bottom Tab Bar) | ✅ DONE |
 | **PHASE 5** | Security Hardening | ✅ DONE |
 | **PHASE 6** | Testing & Documentation | ✅ DONE |
 
-### ✅ Definition of Done Verified
+### ✅ Definition of Done
 
 - [x] Schema SQL valid & seeded
 - [x] Semua API endpoint berfungsi (GET/POST/PUT/DELETE)
@@ -192,7 +192,7 @@
 - [x] Checkout transaksi DB + lock stok (SP)
 - [x] Admin panel CRUD lengkap 6 modul
 - [x] Custom Merch Studio end-to-end (buyer → admin → buyer)
-- [x] 38/38 TEST_CHECKLIST.md PASS
+- [x] 43 skenario tercatat di TEST_CHECKLIST.md
 - [x] README.md updated dengan setup instructions
 - [x] FINAL_REPORT.md dokumentasi lengkap
 
@@ -206,30 +206,30 @@
 - `database/schema.sql`, `seed.sql`
 - `storage/.htaccess`, `storage/designs/.gitkeep`, `storage/payment-proofs/.gitkeep`
 
-### API Endpoints (25+ files)
-- `api/auth/` (6), `api/products.php`, `api/cart/` (3), `api/custom/` (7), `api/checkout/create-order.php`, `api/payments/submit-proof.php`, `api/orders/` (2), `api/admin/` (6)
+### API Endpoints (32 file)
+- `api/auth/` (6), `api/products.php`, `api/cart/` (3), `api/custom/` (8), `api/checkout/create-order.php`, `api/payments/` (2), `api/orders/` (3), `api/admin/` (8)
 
-### Frontend Pages (18 halaman)
+### Frontend Pages (20 halaman)
 - Public: `index.php`, `shop/index.php`, `shop/detail.php`, `cart/index.php`, `checkout/index.php`, `orders/index.php`, `orders/detail.php`, `custom/studio.php`, `custom/status.php`, `custom-requests.php`
 - Auth: `login.php`, `register.php`, `profile.php`
 - Admin: `dashboard.php`, `products.php`, `orders.php`, `custom-requests.php`, `payments.php`, `shipping.php`, `users.php`
 
 ### Frontend Assets (Rewrite)
 - `assets/css/style.css` - Complete design system (tokens, components, responsive, navbar, tab bar)
-- `assets/js/app.js` (2041 lines) - Auth, Cart, Api classes + all page initializers
-- `assets/js/admin.js` (1299 lines) - Admin Dashboard, CRUD tables, modals, actions
+- `assets/js/app.js` - Auth, Cart, Api classes + semua page initializer
+- `assets/js/admin.js` - Admin Dashboard, CRUD tables, modals, actions
 - `assets/js/icons.js` - SVG icons inline
 
 ### Documentation
 - `README.md` - Full setup instructions
 - `FINAL_REPORT.md` - Complete migration documentation
-- `TEST_CHECKLIST.md` - 38 test scenarios all PASS
+- `TEST_CHECKLIST.md` - 43 skenario pengujian tercatat
 - `AUDIT_MATRIX.md` - This file (updated)
 - `PRD_MerchVerse.md` - Requirements reference
 - `docs/arsip/LAPORAN_AKHIR_pra-UTS.md` - Arsip laporan pra-UTS (prototype)
 
 ---
 
-**Final Verdict: 🎉 MERCHVERSE v2.0 (FULL BACKEND) — 100% COMPLETE & VERIFIED**
+**Ringkasan: MerchVerse v2.0 (Full Backend) — requirement utama terimplementasi**
 
-Semua 15 section MASTER PROMPT terpenuhi, 38/38 test scenarios PASS, security audit passed, end-to-end flows verified.
+Seluruh requirement utama terimplementasi; 43 skenario pengujian tercatat di TEST_CHECKLIST.md.
