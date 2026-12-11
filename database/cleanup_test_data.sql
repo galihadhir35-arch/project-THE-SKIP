@@ -1,4 +1,5 @@
--- Bersihkan data uji & siapkan data demo yang rapi pada database yang SUDAH berjalan.
+-- Bersihkan data uji pada database development lokal.
+-- PERINGATAN: Skrip ini menjalankan DELETE/UPDATE langsung pada `merchverse`. Jangan jalankan di produksi tanpa backup.
 -- Jalankan:  mysql -u root merchverse < database/cleanup_test_data.sql
 USE `merchverse`;
 

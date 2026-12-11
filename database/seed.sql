@@ -1,7 +1,8 @@
 -- ==========================================================================
 -- MerchVerse Seed Data
--- Data demo untuk development & testing
--- Sesuai dengan data.js (MerchData) agar konsisten
+-- Data awal untuk development & testing lokal.
+-- PERINGATAN: File ini menjalankan TRUNCATE pada tabel utama di database `merchverse`.
+-- JANGAN jalankan pada database produksi atau tanpa backup terlebih dahulu!
 -- ==========================================================================
 
 USE `merchverse`;
@@ -25,8 +26,8 @@ SET FOREIGN_KEY_CHECKS = 1;
 
 -- ==========================================================================
 -- 1. USERS
--- Password demo: Buyer#MerchVerse26 (buyer), Admin#MerchVerse26 (admin)
--- Ganti segera bila situs dipublikasikan. Hash dibuat dengan password_hash(..., PASSWORD_DEFAULT).
+-- Catatan: Ganti password hash di bawah sebelum digunakan di lingkungan publik.
+-- Hash dibuat dengan password_hash(..., PASSWORD_DEFAULT).
 -- ==========================================================================
 INSERT INTO `users` (`id`, `name`, `email`, `password_hash`, `role`, `is_active`, `created_at`) VALUES
 ('u1', 'Budi Santoso', 'buyer@merchverse.com', '$2y$10$Vz8VwggBj9jub33hJA.kAuCG7wktsMLIkzQPCurKxS5izoSDf9Dau', 'buyer', 1, '2026-10-01 10:00:00'),
