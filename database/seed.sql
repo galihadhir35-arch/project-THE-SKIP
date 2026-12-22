@@ -5,24 +5,24 @@
 -- JANGAN jalankan pada database produksi atau tanpa backup terlebih dahulu!
 -- ==========================================================================
 
-USE `merchverse`;
+-- USE `merchverse`;  (dinonaktifkan: pilih database di phpMyAdmin atau sebut namanya di perintah mysql)
 
 -- ==========================================================================
 -- HAPUS DATA EXISTING (untuk re-seed)
 -- ==========================================================================
-SET FOREIGN_KEY_CHECKS = 0;
-TRUNCATE TABLE `order_status_history`;
-TRUNCATE TABLE `payments`;
-TRUNCATE TABLE `order_items`;
-TRUNCATE TABLE `orders`;
-TRUNCATE TABLE `custom_requests`;
-TRUNCATE TABLE `shipping_rates`;
-TRUNCATE TABLE `product_images`;
-TRUNCATE TABLE `product_variants`;
-TRUNCATE TABLE `products`;
-TRUNCATE TABLE `categories`;
-TRUNCATE TABLE `users`;
-SET FOREIGN_KEY_CHECKS = 1;
+-- Memakai DELETE (urutan anak ke induk), bukan TRUNCATE: TRUNCATE ditolak (#1701)
+-- pada hosting yang tetap memeriksa foreign key walau FOREIGN_KEY_CHECKS dimatikan.
+DELETE FROM `order_status_history`;
+DELETE FROM `payments`;
+DELETE FROM `order_items`;
+DELETE FROM `orders`;
+DELETE FROM `custom_requests`;
+DELETE FROM `shipping_rates`;
+DELETE FROM `product_images`;
+DELETE FROM `product_variants`;
+DELETE FROM `products`;
+DELETE FROM `categories`;
+DELETE FROM `users`;
 
 -- ==========================================================================
 -- 1. USERS

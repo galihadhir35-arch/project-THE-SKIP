@@ -7,13 +7,16 @@
 SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
 SET time_zone = "+07:00";
 
-CREATE DATABASE IF NOT EXISTS `merchverse` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE `merchverse`;
+-- Database dibuat lebih dulu (lihat README) atau dipilih di phpMyAdmin sebelum import.
+-- Baris CREATE DATABASE / USE / ALTER DATABASE dinonaktifkan agar bisa diimpor di hosting
+-- yang hanya memberi satu database dengan nama sendiri (mis. kw_merchverse).
+-- CREATE DATABASE IF NOT EXISTS `merchverse` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+-- USE `merchverse`;
 
 -- Pastikan collation default database & koneksi sama dengan kolom tabel (utf8mb4_unicode_ci).
 -- Parameter stored procedure mewarisi collation default database; bila berbeda dari kolom,
 -- perbandingan di dalam procedure gagal dengan error 1267 (illegal mix of collations).
-ALTER DATABASE `merchverse` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+-- ALTER DATABASE `merchverse` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- ==========================================================================
