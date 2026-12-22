@@ -8,7 +8,6 @@
 require_once __DIR__ . '/../../includes/db.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/csrf.php';
-require_once __DIR__ . '/../../config.php';
 require_once __DIR__ . '/../../includes/api.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -19,7 +18,7 @@ try {
     require_csrf_or_die();
     $user = require_login();
     $pdo = db();
-    $config = require __DIR__ . '/../../config.php';
+    $config = mv_load_config();
     $up = $config['upload']['designs'];
 
     $requestId = trim((string) ($_POST['request_id'] ?? ''));

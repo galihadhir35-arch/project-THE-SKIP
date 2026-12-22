@@ -4,9 +4,9 @@
  * PDO singleton dengan prepared statements
  */
 
-require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/config_loader.php';
 
-$dbConfig = require __DIR__ . '/../config.php';
+$dbConfig = mv_load_config();
 $db = $dbConfig['db'];
 
 // Samakan zona waktu PHP dan MySQL (NOW() vs date()) sesuai config.php

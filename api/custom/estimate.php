@@ -8,7 +8,6 @@
 require_once __DIR__ . '/../../includes/db.php';
 require_once __DIR__ . '/../../includes/auth.php';
 require_once __DIR__ . '/../../includes/csrf.php';
-require_once __DIR__ . '/../../config.php';
 require_once __DIR__ . '/../../includes/api.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -18,7 +17,7 @@ try {
     require_csrf_or_die();
     require_buyer();
     $pdo = db();
-    $config = require __DIR__ . '/../../config.php';
+    $config = mv_load_config();
 
     $in = mv_input();
     $productId = mv_resource_id($in, 'product_id');

@@ -9,7 +9,6 @@ require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/csrf.php';
 require_once __DIR__ . '/../includes/api.php';
-require_once __DIR__ . '/../config.php';
 
 header('Content-Type: application/json; charset=utf-8');
 

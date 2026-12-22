@@ -4,9 +4,9 @@
  * Token generation & validation untuk form & AJAX
  */
 
-require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/config_loader.php';
 require_once __DIR__ . '/auth.php';
-$config = require __DIR__ . '/../config.php';
+$config = mv_load_config();
 
 $csrfConfig = $config['security'];
 

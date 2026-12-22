@@ -4,12 +4,12 @@
  * Session management, password hashing, RBAC
  */
 
-require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/config_loader.php';
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/csrf.php';
 require_once __DIR__ . '/helpers.php';
 
-$config = require __DIR__ . '/../config.php';
+$config = mv_load_config();
 
 /**
  * Mulai session dengan konfigurasi keamanan
