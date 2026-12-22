@@ -1,5 +1,7 @@
 # Kredensial lokal - jangan di-commit (salin dari config.example.php)
 /config.php
+/config.hosting.php
+/cek.php
 .env
 
 # Berkas unggahan pengguna
